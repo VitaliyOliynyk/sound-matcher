@@ -1,0 +1,9 @@
+* text=auto
+
+# Skrypt startowy dla Linuksa musi mieć LF, inaczej "/bin/sh^M" w Dockerze/Linuksie
+sound-matcher text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+
+# Skrypt startowy dla Windows
+*.bat text eol=crlf

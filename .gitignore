@@ -1,0 +1,59 @@
+# Pliki multimedialne: materiał wejściowy i wyniki (duże, nie do repozytorium)
+/in/
+/out/
+/out-*/
+*.part.mkv
+*.mkv
+*.mka
+*.mp4
+*.m4v
+*.m4a
+*.mov
+*.avi
+*.ts
+*.m2ts
+*.webm
+*.mpg
+*.mpeg
+*.wmv
+*.flv
+*.wav
+*.flac
+*.mp3
+*.aac
+*.ac3
+*.dts
+*.opus
+*.ogg
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+
+# Narzędzia testowe i analizy
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Edytory i IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# Ustawienia lokalne Claude Code
+.claude/settings.local.json
+
+# System
+Thumbs.db
+Desktop.ini
+.DS_Store

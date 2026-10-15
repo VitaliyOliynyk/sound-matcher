@@ -1,0 +1,7 @@
+#!/bin/sh
+# Uruchomienie na Linuksie: ./sound-matcher [argumenty]
+SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
+DIR="$(cd "$(dirname "$SELF")" && pwd)"
+PY="$DIR/.venv/bin/python"
+[ -x "$PY" ] || PY=python3
+PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -X utf8 -m sound_matcher "$@"
