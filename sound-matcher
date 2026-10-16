@@ -1,7 +1,9 @@
 #!/bin/sh
-# Uruchomienie na Linuksie: ./sound-matcher [argumenty]
+# Uruchomienie przez uv: przy pierwszym starcie uv sam pobiera Pythona i biblioteki (wersje z uv.lock).
 SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 DIR="$(cd "$(dirname "$SELF")" && pwd)"
-PY="$DIR/.venv/bin/python"
-[ -x "$PY" ] || PY=python3
-PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -X utf8 -m sound_matcher "$@"
+if ! command -v uv >/dev/null 2>&1; then
+    echo "Brak programu uv. Instalacja: https://docs.astral.sh/uv/getting-started/installation/" >&2
+    exit 1
+fi
+exec uv run --project "$DIR" --no-dev --frozen --quiet sound-matcher "$@"

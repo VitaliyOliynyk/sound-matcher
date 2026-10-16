@@ -1,0 +1,29 @@
+[project]
+name = "sound-matcher"
+version = "0.2.0"
+description = "Dopasowanie ścieżki dźwiękowej z jednego pliku do obrazu z drugiego (analiza widma, mux do MKV)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.11",
+]
+
+[project.scripts]
+sound-matcher = "sound_matcher.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["uv_build>=0.10.9,<0.11"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

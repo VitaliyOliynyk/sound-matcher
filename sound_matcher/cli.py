@@ -5,6 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import __version__
 from .align import AlignError
 from .pipeline import MEDIA_EXT, JobError, Options, run_job
 from .render import CODECS
@@ -42,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-verify", action="store_true", help="pomiń weryfikację wyniku")
     ap.add_argument("-y", "--overwrite", action="store_true", help="nadpisz istniejący plik wynikowy")
     ap.add_argument("--ffmpeg-dir", help="katalog z ffmpeg i ffprobe")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return ap
 
 

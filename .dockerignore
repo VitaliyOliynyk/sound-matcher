@@ -1,5 +1,7 @@
 in/
 out/
+out-*/
+dist/
 .venv/
 **/__pycache__/
 .pytest_cache/

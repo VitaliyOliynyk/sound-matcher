@@ -13,7 +13,8 @@ wielokanałowy (5.1, 7.1).
 
 ## Wymagania
 
-- Python 3.10 lub nowszy, pakiety `numpy` i `scipy`.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), menedżer projektów Pythona. Python
+  (3.11 lub nowszy) i biblioteki (`numpy`, `scipy`) uv pobiera sam, w wersjach zapisanych w `uv.lock`.
 - ffmpeg i ffprobe. Program szuka ich w tej kolejności:
   1. opcja `--ffmpeg-dir`;
   2. zmienna środowiskowa `SOUND_MATCHER_FFMPEG`;
@@ -22,34 +23,25 @@ wielokanałowy (5.1, 7.1).
 
 ## Instalacja
 
-Windows:
+Wystarczy rozpakować paczkę `sound-matcher-<wersja>.zip` (albo sklonować repozytorium) i uruchomić
+launcher. Przy pierwszym uruchomieniu uv tworzy obok `.venv` i instaluje wszystko, czego program
+potrzebuje. Kolejne uruchomienia startują od razu.
+
+Można też zainstalować program jako polecenie dostępne w całym systemie:
 
 ```
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+uv tool install sound_matcher-<wersja>-py3-none-any.whl      # z paczki wheel z dist/
+uv tool install .                                            # albo z katalogu z kodem
 ```
 
-Linux:
-
-```
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-```
-
-Docker (Linux, ffmpeg z Debiana):
-
-```
-docker build -t sound-matcher .
-docker run --rm sound-matcher                    # uruchamia testy
-docker run --rm -it -v "$PWD/in:/data/in" -v "$PWD/out:/data/out" -w /data sound-matcher \
-    sound-matcher-run "in/zrodlo.mp4" "in/obraz.mkv" out
-```
+Potem `sound-matcher` działa z dowolnego katalogu.
 
 ## Użycie
 
 ```
 sound-matcher.bat <źródło dźwięku> <plik z obrazem> [katalog wynikowy] [opcje]     (Windows)
 ./sound-matcher   <źródło dźwięku> <plik z obrazem> [katalog wynikowy] [opcje]     (Linux)
+uv run sound-matcher <…>                                                         (w katalogu projektu)
 ```
 
 Przykład:
@@ -135,15 +127,43 @@ Luki, czyli fragmenty obrazu bez odpowiednika w źródle, są wypisane osobno.
 Na końcu program mierzy synchronizację gotowego pliku i podaje medianę oraz 95. percentyl rozjazdu.
 Wskazuje też konkretne odcinki, w których rozjazd przekracza 40 ms.
 
-## Testy
+## Dla deweloperów
 
-```
-.venv\Scripts\pip install -r requirements-dev.txt
-.venv\Scripts\python -m pytest
-```
+Polecenia uruchamia się w katalogu repozytorium:
+
+| Polecenie | Co robi |
+|---|---|
+| `uv sync` | tworzy `.venv` z programem (tryb edytowalny), bibliotekami i narzędziami testowymi |
+| `uv run sound-matcher …` | uruchamia program z kodu w repozytorium |
+| `uv run pytest` | uruchamia testy |
+| `uv run build_dist.py` | buduje paczkę dystrybucyjną w `dist/` (niżej) |
+| `uv version --bump minor` | podnosi wersję w `pyproject.toml` (`patch`, `minor`, `major`) |
+| `uv lock --upgrade` | aktualizuje wersje bibliotek w `uv.lock` |
 
 Testy generują sygnały i pliki testowe same (MKV, MP4, AVI, stereo i 5.1), więc nie potrzebują
-żadnych materiałów z zewnątrz. Na Linuksie: `docker run --rm sound-matcher`.
+żadnych materiałów z zewnątrz.
+
+### Budowa paczki dystrybucyjnej
+
+`uv run build_dist.py` tworzy w `dist/`:
+
+- **`sound-matcher-<wersja>.zip`**: katalog `sound-matcher-<wersja>/` z tym, co potrzebne do
+  uruchomienia: kod (`sound_matcher/`), launchery `sound-matcher.bat` i `sound-matcher`, `pyproject.toml`,
+  `uv.lock` i ten README. Bez testów i plików deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`,
+  LF dla reszty), a skrypt dla Linuksa ma w archiwum prawo do wykonywania.
+- **`sound_matcher-<wersja>-py3-none-any.whl`**: paczka do `uv tool install`.
+
+Paczka powstaje z kopii roboczej. Jeśli pliki, które do niej trafiają, mają niezacommitowane zmiany,
+skrypt to zaznacza.
+
+### Docker (Linux)
+
+```
+docker build -t sound-matcher .
+docker run --rm sound-matcher                                    # testy
+docker run --rm -it -v "$PWD/in:/data/in" -v "$PWD/out:/data/out" -w /data sound-matcher \
+    sound-matcher-run "in/zrodlo.mp4" "in/obraz.mkv" out
+```
 
 ## Jak działa dopasowanie
 
