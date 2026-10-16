@@ -69,8 +69,12 @@ def write_wav(path: Path, x: np.ndarray, sr: int, channels: int = 2) -> None:
 
 def make_media(ffmpeg: str, out: Path, wavs: list[tuple[Path, str]], duration: float,
                vcodec: str = "mpeg4", acodec: str = "aac", srt: Path | None = None,
-               scodec: str | None = None, audio_delay: float = 0.0) -> Path:
-    """Plik z wideo (szara plansza) i podanymi ścieżkami audio (ścieżka, język)."""
+               scodec: str | None = None, audio_delay: float = 0.0, abitrate: str = "128k",
+               cover: Path | None = None, sub_disposition: str | None = None) -> Path:
+    """Plik z wideo (szara plansza) i podanymi ścieżkami audio (ścieżka, język).
+
+    cover: obraz dołączony jako załącznik MKV (ffmpeg pokazuje go jako okładkę/attached_pic).
+    """
     cmd = [ffmpeg, "-nostdin", "-v", "error", "-y",
            "-f", "lavfi", "-i", f"color=c=gray:s=160x120:r=25:d={duration}"]
     for wav, _ in wavs:
@@ -82,7 +86,11 @@ def make_media(ffmpeg: str, out: Path, wavs: list[tuple[Path, str]], duration: f
         cmd += ["-map", f"{i + 1}:a"]
     if srt:
         cmd += ["-map", f"{len(wavs) + 1}:s", "-c:s", scodec or "srt"]
-    cmd += ["-c:v", vcodec, "-q:v", "8", "-c:a", acodec, "-b:a", "128k"]
+        if sub_disposition:
+            cmd += ["-disposition:s:0", sub_disposition]
+    if cover:
+        cmd += ["-attach", str(cover), "-metadata:s:t:0", "mimetype=image/jpeg"]
+    cmd += ["-c:v", vcodec, "-q:v", "8", "-c:a", acodec, "-b:a", abitrate]
     for i, (_, lang) in enumerate(wavs):
         cmd += [f"-metadata:s:a:{i}", f"language={lang}"]
     final = out
@@ -97,3 +105,9 @@ def make_media(ffmpeg: str, out: Path, wavs: list[tuple[Path, str]], duration: f
                         "-map", "0:v", "-map", "1:a", "-map", "0:s?", "-c", "copy", str(final)],
                        check=True, timeout=120)
     return final
+
+
+def make_cover(ffmpeg: str, out: Path) -> Path:
+    subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64",
+                    "-frames:v", "1", str(out)], check=True, timeout=60)
+    return out

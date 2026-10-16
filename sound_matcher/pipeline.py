@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import shutil
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -10,9 +12,10 @@ import numpy as np
 
 from . import features as F
 from .align import Alignment, Params, Piece, align, residuals
-from .probe import MediaInfo, probe
-from .render import Command, TrackMeta, can_copy_audio, copy_command, encode_command
-from .tools import decode_mono, find_tools, run_ffmpeg_with_progress
+from .probe import AudioStream, MediaInfo, probe
+from .render import (Command, Cover, Encoder, TrackMeta, can_copy_audio, copy_command, cover_from_stream,
+                     encode_command, encoder_for)
+from .tools import Tools, decode_mono, find_tools, run, run_ffmpeg_with_progress
 
 MEDIA_EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg",
              ".wmv", ".flv", ".mka", ".m4a", ".ac3", ".dts", ".wav", ".flac", ".mp3", ".aac", ".opus", ".ogg"}
@@ -38,7 +41,9 @@ class Options:
     ref_track: int | None = None
     fill_gaps: str = "original"
     reencode: bool = False
+    codec: str = "auto"                # auto | aac | ac3 | eac3 | flac (gdy trzeba kodować)
     bitrate: str | None = None
+    keep_sub_defaults: bool = False
     lang: str | None = None
     title: str | None = None
     max_shift: float = 300.0
@@ -101,28 +106,54 @@ def run_job(opts: Options, confirm_overwrite: Callable[[Path], bool] | None = No
     meta = TrackMeta(
         language=opts.lang or (st.language if st.language not in ("", "und") else "pol"),
         title=opts.title if opts.title is not None else (st.title or None),
+        keep_sub_defaults=opts.keep_sub_defaults,
     )
+    enc = encoder_for(opts.codec, st, opts.bitrate)
 
     out = resolve_output(opts)
     if not opts.analyze_only:
         if out.exists() and not opts.overwrite:
             if confirm_overwrite is None or not confirm_overwrite(out):
                 raise JobError(f"Plik wynikowy już istnieje: {out} (użyj -y, aby nadpisać)")
+        if out.exists():
+            _check_replaceable(out)
         out.parent.mkdir(parents=True, exist_ok=True)
 
+    with tempfile.TemporaryDirectory(prefix="sound-matcher-") as tmp:
+        covers = [] if opts.analyze_only else _extract_covers(tools, tgt, Path(tmp))
+        return _process(opts, tools, src, tgt, st, meta, enc, out, covers, log)
+
+
+def _extract_covers(tools: Tools, tgt: MediaInfo, tmp: Path) -> list[Cover]:
+    """Okładki (attached_pic) celu do plików, bez rekompresji, aby dołączyć je jako załączniki MKV."""
+    covers = []
+    for j, v in enumerate(v for v in tgt.video if v.attached_pic):
+        cover = cover_from_stream(v, tmp / f"cover{j}")
+        run([tools.ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(tgt.path), "-map", f"0:{v.index}",
+             "-c", "copy", "-frames:v", "1", "-f", "image2", "-update", "1", str(cover.path)])
+        covers.append(cover)
+    return covers
+
+
+def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: AudioStream, meta: TrackMeta,
+             enc: Encoder, out: Path, covers: list[Cover], log: Log) -> JobResult:
     diff = abs(src.duration - tgt.duration)
     if diff <= opts.tolerance and not opts.force:
         log(f"\nDługości są równe (różnica {diff:.3f} s ≤ {opts.tolerance} s): zwykły mux bez dopasowania.")
         log("  (--force wymusza pełną analizę)")
         if opts.analyze_only:
             return JobResult(None, "analysis")
-        if can_copy_audio(st) and not opts.reencode:
-            cmd = copy_command(tools.ffmpeg, tgt, src, opts.src_track, 0.0, meta, out, trim_to_target=False)
+        copy = can_copy_audio(st) and not opts.reencode
+        log("Tryb: " + _mode_text(copy, st, enc, opts.codec))
+        if copy:
+            cmd = copy_command(tools.ffmpeg, tgt, src, opts.src_track, 0.0, meta, out, trim_to_target=False,
+                               covers=covers)
         else:
             cmd = encode_command(tools.ffmpeg, tgt, src, opts.src_track, 0, [Piece("src", 0.0, tgt.duration)],
-                                 1.0, opts.fill_gaps, meta, opts.bitrate, out)
-        _execute(cmd, tgt.duration, out, log)
-        _show_output(tools, out, log)
+                                 1.0, opts.fill_gaps, meta, enc, out, covers)
+        _check_space(out, tgt, st, enc if not copy else None)
+        out = _execute(cmd, tgt.duration, out, log)
+        _show_output(tools, out, tgt, log)
         return JobResult(out, "shortcut")
 
     if not tgt.audio:
@@ -135,30 +166,32 @@ def run_job(opts: Options, confirm_overwrite: Callable[[Path], bool] | None = No
     al = align(src_audio, targets, Params(max_shift=opts.max_shift), log=log,
                ref_track=opts.ref_track, duration=tgt.duration)
     copy_ok = al.is_pure_offset() and can_copy_audio(st) and not opts.reencode
-    print_report(al, tgt, opts.fill_gaps, copy_ok, log)
+    print_report(al, tgt, opts.fill_gaps, log)
+    log("Tryb: " + _mode_text(copy_ok, st, enc, opts.codec))
     if opts.analyze_only:
         return JobResult(None, "analysis", al)
 
+    _check_space(out, tgt, st, None if copy_ok else enc)
     if copy_ok:
         # Po cięciu skopiowanego strumienia opóźnienie kodeka (np. priming AAC zapisany jako
         # CodecDelay) potrafi przesunąć dźwięk o kilkadziesiąt ms: mierzymy i poprawiamy.
         shift = 0.0
         for attempt in range(3):
             cmd = copy_command(tools.ffmpeg, tgt, src, opts.src_track, al.segments[0].offset, meta, out,
-                               ts_shift=shift)
-            _execute(cmd, tgt.duration, out, log)
-            res = verify(tools, out, al, log)
+                               ts_shift=shift, covers=covers)
+            written = _execute(cmd, tgt.duration, out, log)
+            res = verify(tools, written, al, log)
             if res is None or abs(res[0]) <= 2.0 or attempt == 2:
                 break
             shift -= res[0] / 1000.0
             log(f"  korekta znaczników czasu nowej ścieżki: {shift * 1000:+.1f} ms, ponowny mux")
-        _show_output(tools, out, log)
-        return JobResult(out, "copy", al, res)
+        _show_output(tools, written, tgt, log)
+        return JobResult(written, "copy", al, res)
 
     cmd = encode_command(tools.ffmpeg, tgt, src, opts.src_track, al.ref_track, al.pieces, al.speed,
-                         opts.fill_gaps, meta, opts.bitrate, out)
-    _execute(cmd, tgt.duration, out, log)
-    _show_output(tools, out, log)
+                         opts.fill_gaps, meta, enc, out, covers)
+    out = _execute(cmd, tgt.duration, out, log)
+    _show_output(tools, out, tgt, log)
     res = verify(tools, out, al, log) if opts.verify else None
     return JobResult(out, "encode", al, res)
 
@@ -167,11 +200,19 @@ def _describe(src: MediaInfo, tgt: MediaInfo, log: Log) -> None:
     log(f"Źródło dźwięku: {src.path.name}")
     log(f"  czas {fmt_time(src.duration)}, audio: " + "; ".join(a.describe() for a in src.audio))
     log(f"Plik z obrazem: {tgt.path.name}")
-    log(f"  czas {fmt_time(tgt.duration)}, wideo: {', '.join(tgt.video_codecs) or 'brak'}, audio: "
-        + ("; ".join(a.describe() for a in tgt.audio) or "brak"))
+    hdr = tgt.hdr_description()
+    log(f"  czas {fmt_time(tgt.duration)}, wideo: {', '.join(tgt.video_codecs) or 'brak'}"
+        + (f" ({hdr})" if hdr else "") + ", audio: " + ("; ".join(a.describe() for a in tgt.audio) or "brak"))
 
 
-def print_report(al: Alignment, tgt: MediaInfo, fill_gaps: str, copy_ok: bool, log: Log) -> None:
+def _mode_text(copy: bool, st: AudioStream, enc: Encoder, requested: str) -> str:
+    if copy:
+        return f"kopiowanie bez kompresji ({st.codec.upper()} {st.layout} bez zmian)"
+    how = "auto: rodzina jak źródło" if requested == "auto" else "wybrany kodek"
+    return f"kodowanie {enc.label} ({how})"
+
+
+def print_report(al: Alignment, tgt: MediaInfo, fill_gaps: str, log: Log) -> None:
     ref = tgt.audio[al.ref_track]
     log("\n=== Wynik analizy ===")
     log(f"Ścieżka referencyjna celu: {ref.describe()}")
@@ -188,10 +229,27 @@ def print_report(al: Alignment, tgt: MediaInfo, fill_gaps: str, copy_ok: bool, l
         else:
             fill = f"oryginał #{al.ref_track}" if fill_gaps == "original" else "cisza"
             log(f"{k:<3}{fmt_time(p.t0):>13} {fmt_time(p.t1):>13}   luka {p.duration:.2f} s (wypełnienie: {fill})")
-    log("Tryb: " + ("kopiowanie bez kompresji (samo przesunięcie)" if copy_ok else "kodowanie AAC (segmenty/prędkość/luki)"))
+    gaps = [p for p in al.pieces if p.kind == "gap"]
+    if gaps:
+        fill = (f"oryginalny dźwięk celu, ścieżka {ref.describe()}" if fill_gaps == "original"
+                else "cisza")
+        log(f"Luki: {len(gaps)}, łącznie {sum(p.duration for p in gaps):.1f} s; wypełnienie: {fill}"
+            + (" (--fill-gaps silence: cisza)" if fill_gaps == "original" else ""))
 
 
-def _execute(cmd: Command, duration: float, out: Path, log: Log) -> None:
+def _check_replaceable(out: Path) -> None:
+    """Na Windows plik otwarty w odtwarzaczu nie da się zastąpić: sprawdzamy to przed długą pracą."""
+    probe_name = out.with_name(out.name + ".sm-check")
+    try:
+        os.replace(out, probe_name)
+    except OSError:
+        raise JobError(f"Nie mogę nadpisać {out}: plik jest otwarty w innym programie (np. odtwarzaczu). "
+                       "Zamknij go albo podaj inną nazwę (-o).") from None
+    os.replace(probe_name, out)
+
+
+def _execute(cmd: Command, duration: float, out: Path, log: Log) -> Path:
+    """Zapis przez plik .part; zwraca ścieżkę faktycznie zapisanego wyniku."""
     for w in cmd.warnings:
         log(f"UWAGA: {w}")
     part = out.with_name(out.stem + ".part.mkv")
@@ -199,19 +257,51 @@ def _execute(cmd: Command, duration: float, out: Path, log: Log) -> None:
     args[-1] = str(part)
     log("\nZapis: " + str(out))
     try:
-        run_ffmpeg_with_progress(args, duration, "mux")
-        os.replace(part, out)
+        try:
+            run_ffmpeg_with_progress(args, duration, "mux")
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+        try:
+            os.replace(part, out)
+            return out
+        except OSError as e:
+            # gotowego wyniku nie wyrzucamy: zostaje pod inną nazwą
+            alt = out.with_name(out.stem + ".new.mkv")
+            os.replace(part, alt)
+            log(f"UWAGA: nie mogę zastąpić {out.name} ({e.strerror}); plik jest pewnie otwarty w innym "
+                f"programie. Wynik zapisany jako {alt.name}.")
+            return alt
     finally:
-        if part.exists():
-            part.unlink()
         for f in cmd.temp_files:
             f.unlink(missing_ok=True)
 
 
-def _show_output(tools, out: Path, log: Log) -> None:
+def _check_space(out: Path, tgt: MediaInfo, st: AudioStream, enc: Encoder | None) -> None:
+    """Czy w katalogu wynikowym zmieści się kopia obrazu celu i nowa ścieżka (+2% zapasu)."""
+    if enc is None:
+        audio_bps = st.bit_rate or 1_500_000
+    elif enc.codec == "flac":
+        audio_bps = 48000 * 16 * max(2, st.channels)        # górne oszacowanie
+    else:
+        audio_bps = enc.kbps * 1000
+    need = (tgt.size + audio_bps / 8 * tgt.duration) * 1.02
+    free = shutil.disk_usage(out.parent).free
+    if free < need:
+        raise JobError(f"Za mało miejsca w {out.parent}: potrzeba ok. {need / 1e9:.1f} GB, "
+                       f"wolne {free / 1e9:.1f} GB.")
+
+
+def _show_output(tools, out: Path, tgt: MediaInfo, log: Log) -> None:
     info = probe(tools, out)
     log(f"Ścieżki w wyniku: wideo {', '.join(info.video_codecs)}; audio: "
         + "; ".join(a.describe() for a in info.audio))
+    want, got = tgt.hdr_description(), info.hdr_description()
+    if want:
+        log(f"  {want}: " + ("zachowane" if want == got else f"UWAGA: w wyniku jest „{got or 'SDR'}”"))
+    covers = sum(v.attached_pic for v in tgt.video)
+    if covers and sum(v.attached_pic for v in info.video) < covers:
+        log("  UWAGA: okładka z pliku z obrazem nie została przeniesiona.")
 
 
 def verify(tools, out: Path, al: Alignment, log: Log) -> tuple[float, float] | None:
@@ -231,6 +321,16 @@ def verify(tools, out: Path, al: Alignment, log: Log) -> tuple[float, float] | N
     a = np.abs(ms)
     log(f"  {len(res)} pomiarów: mediana {np.median(ms):+.1f} ms, |reszta| 95%: {np.percentile(a, 95):.1f} ms, "
         f"maks: {a.max():.1f} ms")
-    if np.percentile(a, 95) > 40:
-        log("  UWAGA: część fragmentów odbiega o ponad 40 ms. Sprawdź wynik ręcznie.")
+    # odcinki, w których kolejne pomiary zgodnie pokazują rozjazd > 40 ms (pojedyncze okna to zwykle szum)
+    spans: list[list[tuple[float, float]]] = []
+    for t, lag, _ in res:
+        if abs(lag) <= 40:
+            continue
+        if spans and t - spans[-1][-1][0] <= 9.0 and np.sign(lag) == np.sign(spans[-1][-1][1]):
+            spans[-1].append((t, lag))
+        else:
+            spans.append([(t, lag)])
+    for sp in (s for s in spans if len(s) >= 2):
+        log(f"  UWAGA: {fmt_time(sp[0][0] - 6)}–{fmt_time(sp[-1][0] + 6)}: rozjazd ok. "
+            f"{np.median([lag for _, lag in sp]):+.0f} ms. Sprawdź ten fragment ręcznie.")
     return float(np.median(ms)), float(np.percentile(a, 95))

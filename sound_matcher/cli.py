@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .align import AlignError
 from .pipeline import MEDIA_EXT, JobError, Options, run_job
+from .render import CODECS
 from .tools import ToolError
 
 
@@ -28,8 +29,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--ref-track", type=int, help="ścieżka referencyjna celu (domyślnie wybór automatyczny)")
     ap.add_argument("--fill-gaps", choices=["original", "silence"], default="original",
                     help="czym wypełnić fragmenty, których nie ma w źródle (original)")
-    ap.add_argument("--reencode", action="store_true", help="koduj AAC nawet przy samym przesunięciu")
-    ap.add_argument("--bitrate", help="bitrate AAC (domyślnie wg liczby kanałów, stereo 256k)")
+    ap.add_argument("--reencode", action="store_true", help="koduj nawet przy samym przesunięciu")
+    ap.add_argument("--codec", choices=CODECS, default="auto",
+                    help="kodek, gdy trzeba kodować (auto = rodzina jak źródło: AC3→AC3, E-AC3→E-AC3, "
+                         "DTS→AC3, bezstratne→FLAC, reszta→AAC)")
+    ap.add_argument("--bitrate", help="bitrate kodowania, np. 640k (domyślnie wg kodeka i liczby kanałów)")
+    ap.add_argument("--keep-sub-defaults", action="store_true",
+                    help="nie zdejmuj flagi „domyślne” z napisów")
     ap.add_argument("--lang", help="język nowej ścieżki (domyślnie z źródła, a gdy nieokreślony: pol)")
     ap.add_argument("--title", help="tytuł nowej ścieżki")
     ap.add_argument("--max-shift", type=float, default=300.0, help="maks. zmiana przesunięcia między segmentami [s]")
@@ -48,7 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     opts = Options(
         source=a.source, target=a.target, out_dir=a.out_dir, name=a.name, force=a.force,
         analyze_only=a.analyze_only, tolerance=a.tolerance, src_track=a.src_track, ref_track=a.ref_track,
-        fill_gaps=a.fill_gaps, reencode=a.reencode, bitrate=a.bitrate, lang=a.lang, title=a.title,
+        fill_gaps=a.fill_gaps, reencode=a.reencode, codec=a.codec, bitrate=a.bitrate,
+        keep_sub_defaults=a.keep_sub_defaults, lang=a.lang, title=a.title,
         max_shift=a.max_shift, verify=not a.no_verify, overwrite=a.overwrite, ffmpeg_dir=a.ffmpeg_dir,
     )
     return _run(opts, confirm=None)
@@ -119,14 +126,17 @@ def interactive() -> int:
     target: Path | None = None
     out_dir: Path | None = None
     force = False
+    codec = "auto"
     while True:
         print("\n=== Sound Matcher ===")
         print(f" 1. Źródło audio:      {source or '<nie wybrano>'}")
         print(f" 2. Plik z obrazem:    {target or '<nie wybrano>'}")
         print(f" 3. Katalog wynikowy:  {out_dir or str(Path.cwd()) + ' (bieżący)'}")
         print(f" 4. Force (pomiń skrót „równa długość”): {'WŁ' if force else 'WYŁ'}")
-        print(" 5. Tylko analiza (raport)")
-        print(" 6. Uruchom")
+        print(f" 5. Kodek, gdy trzeba kodować: {codec}"
+              + ("  (rodzina jak źródło)" if codec == "auto" else "") + f"   [{' / '.join(CODECS)}]")
+        print(" 6. Tylko analiza (raport)")
+        print(" 7. Uruchom")
         print(" 0. Wyjście")
         try:
             choice = input("Wybór: ").strip()
@@ -142,12 +152,14 @@ def interactive() -> int:
             out_dir = _clean_path(ans) if ans else None
         elif choice == "4":
             force = not force
-        elif choice in ("5", "6"):
+        elif choice == "5":
+            codec = CODECS[(CODECS.index(codec) + 1) % len(CODECS)]
+        elif choice in ("6", "7"):
             if not source or not target:
                 print("Najpierw wybierz źródło audio (1) i plik z obrazem (2).")
                 continue
-            opts = Options(source=source, target=target, out_dir=out_dir, force=force,
-                           analyze_only=choice == "5")
+            opts = Options(source=source, target=target, out_dir=out_dir, force=force, codec=codec,
+                           analyze_only=choice == "6")
             _run(opts, confirm=_confirm_overwrite)
         elif choice == "0":
             return 0

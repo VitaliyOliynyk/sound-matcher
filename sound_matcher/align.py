@@ -38,6 +38,10 @@ class Params:
     switch_penalty: float = 0.3
     tau: float = 0.15            # próg pewności okna (NCC w pełnej rozdzielczości)
     min_strength: float = 0.25   # minimalna suma (NCC - tau) serii, by była osobnym segmentem
+    fine_radius: int = 40        # zakres dokładnego wyszukiwania wokół stanu [ramki 10 ms]
+    min_step: float = 2.0        # minimalny schodek przesunięcia w serii, by ją podzielić [ramki 10 ms]
+    min_side: int = 3            # minimalna liczba pewnych okien po każdej stronie podziału
+    speed_iterations: int = 5    # maks. liczba rund: pomiar przesunięć -> korekta prędkości
     state_min_ncc: float = 0.25  # minimalny pik zgrubny, by zostać kandydatem
     min_reliable: float = 0.10   # minimalny odsetek pewnych okien
     min_z: float = 8.0           # minimalna wyrazistość globalnego piku
@@ -168,19 +172,20 @@ def _states(wins, lag_g: int, p: Params) -> list[int]:
         for k in local_peaks(ncc, 10, 3):
             if ncc[k] >= p.state_min_ncc:
                 cand.append((p0 + k - t0, float(ncc[k])))
-    cand.sort()
+    # Grupowanie wokół najsilniejszych pików (bez łańcuchów): dwa przesunięcia różniące się
+    # o kilkaset ms nie mogą się skleić przez pośrednie, przypadkowe piki.
+    cand.sort(key=lambda c: -c[1])
     clusters: list[list[tuple[int, float]]] = []
     for lag, v in cand:
-        if clusters and lag - clusters[-1][-1][0] <= 2:
-            clusters[-1].append((lag, v))
+        for cl in clusters:
+            if abs(lag - cl[0][0]) <= 2:
+                cl.append((lag, v))
+                break
         else:
             clusters.append([(lag, v)])
-    states = []
-    for cl in clusters:
-        if len(cl) >= 2:
-            states.append((sum(v for _, v in cl), max(cl, key=lambda x: x[1])[0]))
+    states = [(sum(v for _, v in cl), cl[0][0]) for cl in clusters if len(cl) >= 2]
     states.sort(reverse=True)
-    lags = [lag for _, lag in states[:40]]
+    lags = [lag for _, lag in states[:60]]
     if all(abs(lag - lag_g) > 2 for lag in lags):
         lags.append(lag_g)
     return lags
@@ -291,7 +296,10 @@ def align(src: np.ndarray, targets: dict[int, np.ndarray], p: Params | None = No
     ft, ct = tfeat[ref], tco[ref]
     tgt_dur = duration if duration else targets[ref].size / F.SR
 
-    for it in range(3):
+    # przyciąganie do standardowej prędkości tylko, gdy różnica daje < 4 ms dryfu na całym materiale
+    snap_tol = min(p.snap_tol, 0.004 / max(tgt_dur, 1.0))
+    max_it = p.speed_iterations
+    for it in range(max_it):
         fs = fs1 if abs(speed - 1.0) < 1e-12 else F.features(src, speed)
         cs = F.coarsen(fs)
         if it > 0:
@@ -308,7 +316,7 @@ def align(src: np.ndarray, targets: dict[int, np.ndarray], p: Params | None = No
             w = WindowResult(t0=tf0 * F.HOP, t1=(tf0 + wf) * F.HOP, state=int(st))
             k = t0 + states[st] - p0
             w.coarse_ncc = float(ncc[k]) if 0 <= k < ncc.size else 0.0
-            lag, val = _fine_lag(ft, fs, tf0, wf, states[st] * F.COARSE_T, 15)
+            lag, val = _fine_lag(ft, fs, tf0, wf, states[st] * F.COARSE_T, p.fine_radius)
             w.lag, w.ncc = lag, val
             w.reliable = lag is not None and val >= p.tau
             results.append(w)
@@ -317,8 +325,10 @@ def align(src: np.ndarray, targets: dict[int, np.ndarray], p: Params | None = No
         rel = [(results[i], k) for k, r in enumerate(runs) for i in r.rel]
         slope = _fit_slope([w for w, _ in rel], np.array([k for _, k in rel])) if len(rel) >= 4 else 0.0
         drift_frames = abs(slope) * ft.shape[0]
-        new_speed = snap_speed(speed * (1.0 + slope), p.snap_tol) if drift_frames > 1.0 else speed
-        if abs(new_speed - speed) < 1e-9:
+        new_speed = snap_speed(speed * (1.0 + slope), snap_tol) if drift_frames > 1.0 else speed
+        # Ostatnia iteracja nie zmienia już prędkości: przesunięcia segmentów muszą pochodzić
+        # z pomiarów przy tej samej prędkości, z którą będą renderowane.
+        if abs(new_speed - speed) < 1e-9 or it == max_it - 1:
             break
         log(f"  korekta prędkości: {speed:.6f} -> {new_speed:.6f}")
         speed = new_speed
@@ -370,6 +380,44 @@ def _make_runs(results: list[WindowResult], states: list[int], tau: float) -> li
     return runs
 
 
+def _best_split(lags: list[float], min_step: float, min_side: int) -> int | None:
+    """Najlepszy podział ciągu dokładnych przesunięć na dwa „schodki” (mediany różne o ≥ min_step)."""
+    x = np.asarray(lags, dtype=np.float64)
+    n = x.size
+    if n < 2 * min_side:
+        return None
+    base = np.abs(x - np.median(x)).sum()
+    best, best_gain = None, 0.0
+    for k in range(min_side, n - min_side + 1):
+        left, right = x[:k], x[k:]
+        ml, mr = np.median(left), np.median(right)
+        if abs(ml - mr) < min_step:
+            continue
+        gain = base - np.abs(left - ml).sum() - np.abs(right - mr).sum()
+        if gain >= min(k, n - k) and gain > best_gain:
+            best, best_gain = k, gain
+    return best
+
+
+def _split_steps(results: list[WindowResult], states: list[int], p: Params) -> bool:
+    """Dzieli serie, w których dokładne przesunięcia tworzą schodki (np. brakująca klatka w źródle).
+
+    Zgrubne stany (50 ms) nie odróżnią skoku o 20–40 ms, a takie skoki już psują synchronizację ust.
+    """
+    changed = False
+    new_id = max(states) + 1
+    for r in _make_runs(results, states, p.tau):
+        idx = [i for i in range(r.first, r.last + 1) if results[i].reliable]
+        k = _best_split([results[i].lag for i in idx], p.min_step, p.min_side)
+        if k is None:
+            continue
+        for i in range(idx[k], r.last + 1):
+            states[i] = new_id
+        new_id += 1
+        changed = True
+    return changed
+
+
 def _runs(results: list[WindowResult], p: Params) -> list[_Run]:
     """Serie okien o tym samym stanie po odfiltrowaniu słabych i niespójnych.
 
@@ -379,6 +427,9 @@ def _runs(results: list[WindowResult], p: Params) -> list[_Run]:
     """
     states = [w.state for w in results]
     wf = (results[0].t1 - results[0].t0) / F.HOP if results else 0.0
+    for _ in range(200):
+        if not _split_steps(results, states, p):
+            break
     while True:
         runs = _make_runs(results, states, p.tau)
         if len(runs) <= 1:

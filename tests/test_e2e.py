@@ -3,9 +3,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from synth import dialog, make_media, music, speedup, write_wav
+from synth import dialog, make_cover, make_media, music, speedup, write_wav
 
 from sound_matcher import features as F
+from sound_matcher import render
 from sound_matcher.align import residuals
 from sound_matcher.pipeline import JobResult, Options, run_job
 from sound_matcher.probe import probe
@@ -27,9 +28,9 @@ def quiet(_msg: str) -> None:
     pass
 
 
-def wav(tmp: Path, name: str, x: np.ndarray, dlg_seed: int) -> Path:
+def wav(tmp: Path, name: str, x: np.ndarray, dlg_seed: int, channels: int = 2) -> Path:
     p = tmp / f"{name}.wav"
-    write_wav(p, x + dialog(len(x) / SR, SR, dlg_seed), SR)
+    write_wav(p, x + dialog(len(x) / SR, SR, dlg_seed), SR, channels)
     return p
 
 
@@ -39,10 +40,10 @@ def source(tmp_path: Path) -> Path:
     return make_media(TOOLS.ffmpeg, tmp_path / "zrodlo PL’.mp4", [(w, "und")], D)
 
 
-def target(tmp_path: Path, ext: str, x: np.ndarray, **kw) -> Path:
+def target(tmp_path: Path, ext: str, x: np.ndarray, channels: int = 2, **kw) -> Path:
     dur = len(x) / SR
-    eng = wav(tmp_path, "eng", x, 2)
-    rus = wav(tmp_path, "rus", x, 3)
+    eng = wav(tmp_path, "eng", x, 2, channels)
+    rus = wav(tmp_path, "rus", x, 3, channels)
     return make_media(TOOLS.ffmpeg, tmp_path / f"cel{ext}", [(rus, "rus"), (eng, "eng")], dur, **kw)
 
 
@@ -132,3 +133,117 @@ def test_target_audio_starting_after_video(tmp_path, source):
     res = run_job(Options(source, tgt, tmp_path / "out", reencode=True), log=quiet)
     assert res.alignment.segments[0].offset == pytest.approx(0.7, abs=0.01)
     assert sync_p95_ms(res) < 25
+
+
+# ---------------------------------------------------------------- wielokanałowość
+
+@pytest.fixture
+def source51(tmp_path: Path) -> Path:
+    w = wav(tmp_path, "src51", M[: int(D * SR)], 1, channels=6)
+    return make_media(TOOLS.ffmpeg, tmp_path / "zrodlo51.mkv", [(w, "pol")], D, acodec="ac3", abitrate="448k")
+
+
+def target51(tmp_path: Path, x: np.ndarray, **kw) -> Path:
+    return target(tmp_path, ".mkv", x, channels=6, acodec="eac3", abitrate="384k", **kw)
+
+
+def cut(a: float, b: float) -> np.ndarray:
+    """Materiał źródła bez fragmentu [a, b): w celu jest cięcie, więc trzeba kodować."""
+    return np.concatenate([M[: int(a * SR)], M[int(b * SR): int(D * SR)]])
+
+
+def new_track(res: JobResult):
+    return probe(TOOLS, res.output).audio[0]
+
+
+def test_51_offset_is_copied(tmp_path, source51):
+    tgt = target51(tmp_path, M[int(1.5 * SR): int(D * SR)])
+    res = run_job(Options(source51, tgt, tmp_path / "out"), log=quiet)
+    assert res.mode == "copy"
+    a = new_track(res)
+    assert (a.codec, a.channels) == ("ac3", 6)
+    check_layout(res.output, tgt, "ac3")
+    assert res.residual_ms is not None and res.residual_ms[1] < 25
+
+
+def test_51_cut_auto_keeps_ac3(tmp_path, source51):
+    tgt = target51(tmp_path, cut(30, 36))
+    res = run_job(Options(source51, tgt, tmp_path / "out"), log=quiet)
+    assert res.mode == "encode"
+    a = new_track(res)
+    assert (a.codec, a.channels, a.bit_rate) == ("ac3", 6, 640000)
+    assert sync_p95_ms(res) < 25
+
+
+@pytest.mark.parametrize("codec", ["flac", "eac3"])
+def test_51_explicit_codec(tmp_path, source51, codec):
+    tgt = target51(tmp_path, cut(30, 36))
+    res = run_job(Options(source51, tgt, tmp_path / "out", codec=codec), log=quiet)
+    a = new_track(res)
+    assert (a.codec, a.channels) == (codec, 6)
+    assert sync_p95_ms(res) < 25
+
+
+def test_stereo_source_into_51_target_with_gap(tmp_path, source):
+    other = music(8, SR, seed=42)
+    x = np.concatenate([M[: int(40 * SR)], other[: int(6 * SR)], M[int(40 * SR): int(D * SR)]])
+    tgt = target51(tmp_path, x)
+    res = run_job(Options(source, tgt, tmp_path / "out"), log=quiet)
+    assert [p.kind for p in res.alignment.pieces] == ["src", "gap", "src"]
+    a = new_track(res)
+    assert (a.codec, a.channels) == ("aac", 2)          # źródło stereo zostaje stereo
+    assert sync_p95_ms(res) < 25
+
+
+def test_cover_and_subtitle_flags(tmp_path, source):
+    cover = make_cover(TOOLS.ffmpeg, tmp_path / "cover.jpg")
+    tgt = target(tmp_path, ".mkv", M[int(1.0 * SR): int(D * SR)], acodec="libmp3lame",
+                 srt=srt(tmp_path), sub_disposition="default+forced", cover=cover)
+    assert any(v.attached_pic for v in probe(TOOLS, tgt).video)
+    res = run_job(Options(source, tgt, tmp_path / "out"), log=quiet)
+    info = probe(TOOLS, res.output)
+    assert not info.video[0].attached_pic                 # główne wideo pierwsze
+    assert len(info.main_video) == 1                      # okładka nie jest drugą ścieżką wideo
+    assert sum(v.attached_pic for v in info.video) == 1   # tylko załącznikiem
+    assert (info.subtitles[0].forced, info.subtitles[0].default) == (True, False)
+    res = run_job(Options(source, tgt, tmp_path / "out", overwrite=True, keep_sub_defaults=True), log=quiet)
+    assert probe(TOOLS, res.output).subtitles[0].default
+
+
+def test_filter_graph_from_file(tmp_path, source, monkeypatch):
+    monkeypatch.setattr(render, "INLINE_GRAPH_LIMIT", 0)
+    tgt = target(tmp_path, ".mkv", cut(30, 36), acodec="libmp3lame")
+    res = run_job(Options(source, tgt, tmp_path / "out"), log=quiet)
+    assert res.mode == "encode"
+    assert sync_p95_ms(res) < 25
+
+
+# ---------------------------------------------------------------- plik wynikowy zablokowany (np. otwarty w odtwarzaczu)
+
+def _deny_replace(monkeypatch, when):
+    from sound_matcher import pipeline
+    real = pipeline.os.replace
+
+    def fake(src, dst, *a, **kw):
+        if when(Path(src), Path(dst)):
+            raise PermissionError(13, "Odmowa dostępu")
+        return real(src, dst, *a, **kw)
+    monkeypatch.setattr(pipeline.os, "replace", fake)
+
+
+def test_locked_output_is_detected_before_work(tmp_path, source, monkeypatch):
+    from sound_matcher.pipeline import JobError
+    tgt = target(tmp_path, ".mkv", M[int(1.5 * SR): int(D * SR)], acodec="libmp3lame")
+    first = run_job(Options(source, tgt, tmp_path / "out"), log=quiet).output
+    _deny_replace(monkeypatch, lambda s, d: s == first)
+    with pytest.raises(JobError, match="otwarty"):
+        run_job(Options(source, tgt, tmp_path / "out", overwrite=True), log=quiet)
+
+
+def test_finished_output_is_kept_when_replace_fails(tmp_path, source, monkeypatch):
+    tgt = target(tmp_path, ".mkv", M[int(1.5 * SR): int(D * SR)], acodec="libmp3lame")
+    _deny_replace(monkeypatch, lambda s, d: s.name.endswith(".part.mkv") and d.name == "cel.mkv")
+    res = run_job(Options(source, tgt, tmp_path / "out"), log=quiet)
+    assert res.output.name == "cel.new.mkv" and res.output.exists()
+    assert not list((tmp_path / "out").glob("*.part.mkv"))
+    assert res.residual_ms is not None and res.residual_ms[1] < 25

@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from synth import dialog, music, speedup
 
-from sound_matcher.align import AlignError, align
+from sound_matcher.align import AlignError, Params, align
 from sound_matcher.features import SR
 
 D = 200
@@ -68,3 +68,35 @@ def test_cut_and_insert():
 def test_unrelated_material_is_rejected():
     with pytest.raises(AlignError):
         align(with_dialog(M, 16), {0: with_dialog(music(D, SR, seed=55), 17)}, log=quiet)
+
+
+@pytest.mark.parametrize("step", [0.04, 0.27])
+def test_small_offset_step_is_split(step):
+    """Źródło ma w środku o `step` s mniej materiału (np. brakująca klatka): dwa segmenty, nie jeden."""
+    tgt = np.concatenate([M[:sec(100)], M[sec(100 + step):]])
+    al = align(with_dialog(M, 18), {0: with_dialog(tgt, 19)}, log=quiet)
+    segs = al.segments
+    assert len(segs) == 2
+    assert segs[0].offset == pytest.approx(0.0, abs=0.005)
+    assert segs[1].offset == pytest.approx(step, abs=0.005)
+    assert segs[0].t1 == pytest.approx(100.0, abs=1.0)
+
+
+def test_nonstandard_speed_is_consistent():
+    """Prędkość spoza siatki skanu wymaga kilku rund korekty; segmenty muszą pasować do prędkości końcowej."""
+    from sound_matcher.align import Piece, residuals
+    tgt = with_dialog(speedup(M[sec(1.0):], 10213, 10000), 20)      # 1.0213, bez standardowego odpowiednika
+    src = with_dialog(M, 21)
+    al = align(src, {0: tgt}, log=quiet)
+    assert al.speed == pytest.approx(1.0213, abs=2e-5)
+    t = np.arange(tgt.size) / SR
+    out = np.interp((al.speed * t + al.segments[0].offset) * SR, np.arange(src.size), src)
+    lags = [abs(r[1]) for r in residuals(out, tgt, [Piece("src", 0.0, tgt.size / SR)])]
+    assert max(lags) < 10
+
+
+def test_last_iteration_does_not_change_speed():
+    """Przy limicie rund prędkość zostaje ta, przy której zmierzono przesunięcia (inaczej dryf jak w KFP4)."""
+    tgt = with_dialog(speedup(M[sec(1.0):], 10213, 10000), 20)
+    al = align(with_dialog(M, 21), {0: tgt}, Params(speed_iterations=1), log=quiet)
+    assert al.speed == pytest.approx(1.021, abs=1e-9)            # punkt siatki skanu, bez korekty po fakcie
