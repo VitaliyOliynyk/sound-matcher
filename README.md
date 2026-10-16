@@ -41,28 +41,71 @@ Potem `sound-matcher` działa z dowolnego katalogu.
 ```
 sound-matcher.bat <źródło dźwięku> <plik z obrazem> [katalog wynikowy] [opcje]     (Windows)
 ./sound-matcher   <źródło dźwięku> <plik z obrazem> [katalog wynikowy] [opcje]     (Linux)
+sound-matcher.bat <lista.csv> [katalog wynikowy] [opcje]                         (tryb wsadowy)
 uv run sound-matcher <…>                                                         (w katalogu projektu)
 ```
 
 Przykład:
 
 ```
-sound-matcher.bat "in\Film PL.720p.mkv" "in\Film.2160p.DV.mkv" out
+sound-matcher.bat "in\Film PL.720p.mkv" "in\Film.2160p.DV.mkv"
 ```
 
 Wynik dostaje nazwę pliku z obrazem (z rozszerzeniem `.mkv`) i trafia do katalogu wynikowego
-(domyślnie bieżącego). Gdyby nazwa pokryła się z plikiem wejściowym, dostaje końcówkę `.matched.mkv`.
+(domyślnie `out` w katalogu bieżącym; powstaje sam). Gdyby nazwa pokryła się z plikiem wejściowym,
+dostaje końcówkę `.matched.mkv`.
 
-**Menu.** Uruchomienie bez argumentów otwiera menu:
+**Menu.** Uruchomienie bez argumentów otwiera menu. Pozycja 1 przełącza tryb: pojedynczy plik albo
+lista CSV.
 
 ```
-1. Źródło audio        2. Plik z obrazem      3. Katalog wynikowy
-4. Force (pomiń skrót „równa długość”)        5. Kodek, gdy trzeba kodować
-6. Tylko analiza (raport)                     7. Uruchom
-0. Wyjście
+ 1. Tryb: pojedynczy plik                     1. Tryb: lista CSV
+ 2. Źródło audio                              2. Lista CSV: in\lista.csv (5 par)
+ 3. Plik z obrazem                            3. Katalog wynikowy
+ 4. Katalog wynikowy                          4. Force
+ 5. Force (pomiń skrót „równa długość”)       5. Kodek, gdy trzeba kodować
+ 6. Kodek, gdy trzeba kodować                 6. Tylko analiza (raport)
+ 7. Tylko analiza (raport)                    7. Uruchom
+ 8. Uruchom                                   0. Wyjście
+ 0. Wyjście
 ```
 
-Pliki można wskazać numerem z listy (bieżący katalog i `in\`) albo wkleić ścieżkę.
+Pliki (także listę CSV) można wskazać numerem z listy (bieżący katalog i `in\`) albo wkleić ścieżkę.
+
+### Tryb wsadowy (lista CSV)
+
+Wiele par plików naraz. Każdy wiersz listy to jedna para: **kolumna 1 to źródło dźwięku, kolumna 2 to
+plik z obrazem**. Separator: przecinek albo średnik.
+
+```
+źródło;obraz
+in\Film PL.720p.mkv;in\Film.2160p.DV.mkv
+in\Serial S01E01 PL.mp4;in\Serial.S01E01.2160p.mkv
+# wiersze zaczynające się od # są pomijane
+```
+
+```
+sound-matcher.bat lista.csv out
+```
+
+- Separator jest rozpoznawany sam. Przy średniku nazwy z przecinkami (`Film, The.mkv`) nie wymagają
+  cudzysłowu; przy przecinku trzeba je ująć w `"…"`.
+- Nagłówek jest opcjonalny: pierwszy wiersz bez nazw plików (np. `źródło;obraz`) jest pomijany.
+  Puste wiersze też.
+- Lista może pochodzić z Excela: działa zarówno „CSV UTF-8”, jak i zwykły „CSV” (kodowanie Windows-1250).
+- Ścieżki względne są liczone od katalogu, w którym leży lista, a gdy tam pliku nie ma, od katalogu bieżącego.
+- Przed startem program sprawdza całą listę: brakujące pliki, złą liczbę kolumn i dwie pary, które
+  zapisałyby ten sam plik wynikowy. Wszystkie problemy wypisuje naraz, z numerami wierszy.
+- Opcje (`--force`, `--codec`, `--analyze-only` itd.) dotyczą wszystkich par. `-o/--name` nie działa
+  z listą: nazwy wyników pochodzą od plików z obrazem.
+- **Gotowe wyniki są pomijane.** Ponowne uruchomienie tej samej listy (np. po przerwaniu) robi tylko
+  to, czego jeszcze nie ma. `-y` nadpisuje wszystko; menu pyta o to raz dla całej listy.
+- Błąd jednej pary nie zatrzymuje listy. Ctrl+C kończy listę na bieżącej pozycji.
+- Na końcu jest podsumowanie: każda para ze statusem, trybem zapisu, czasem i wynikiem pomiaru
+  synchronizacji. Pary z fragmentami o niskiej pewności albo z rozjazdem powyżej 40 ms są oznaczone
+  **DO SPRAWDZENIA**.
+- Kod wyjścia: 0, gdy nie było błędów (pominięte pary to nie błąd), 1 przy błędzie którejkolwiek pary,
+  130 po Ctrl+C.
 
 ### Opcje
 
@@ -82,7 +125,7 @@ Pliki można wskazać numerem z listy (bieżący katalog i `in\`) albo wkleić �
 | `--tolerance S` | próg równości długości plików w sekundach (domyślnie 0.5) |
 | `--max-shift S` | największa zmiana przesunięcia między fragmentami (domyślnie 300 s) |
 | `--no-verify` | pomiń końcową weryfikację synchronizacji |
-| `-y, --overwrite` | nadpisz istniejący plik wynikowy |
+| `-y, --overwrite` | nadpisz istniejący plik wynikowy (lista CSV: bez `-y` gotowe wyniki są pomijane) |
 | `--ffmpeg-dir` | katalog z ffmpeg i ffprobe |
 
 ## Tryby zapisu

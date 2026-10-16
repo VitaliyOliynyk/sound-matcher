@@ -22,6 +22,7 @@ MEDIA_EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".m2ts", ".webm", ".
 
 
 LOW_CONFIDENCE = 0.25   # segmenty poniżej tej średniej NCC raport oznacza do ręcznej kontroli
+DEFAULT_OUT_DIR = Path("out")   # względem katalogu bieżącego
 
 
 class JobError(RuntimeError):
@@ -64,7 +65,7 @@ class JobResult:
 
 
 def resolve_output(opts: Options) -> Path:
-    out_dir = Path(opts.out_dir) if opts.out_dir else Path.cwd()
+    out_dir = Path(opts.out_dir) if opts.out_dir else DEFAULT_OUT_DIR
     name = Path(opts.name) if opts.name else Path(opts.target.stem + ".mkv")
     if name.suffix.lower() in MEDIA_EXT - {".mkv"}:
         name = name.with_suffix(".mkv")
