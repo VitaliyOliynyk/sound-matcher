@@ -1,4 +1,5 @@
 """Paczka dystrybucyjna: zawartość ZIP i wheel."""
+import re
 import shutil
 import zipfile
 
@@ -22,6 +23,16 @@ def test_zip_has_only_runtime_files(tmp_path):
         bat = zf.read(top + "sound-matcher.bat")
         assert bat.count(b"\r\n") == bat.count(b"\n") > 0                   # CRLF
         assert (zf.getinfo(top + "sound-matcher").external_attr >> 16) & 0o777 == 0o755
+
+
+def test_readme_commands_match_version():
+    """Polecenia z README da się wkleić bez zmian: konkretna wersja z pyproject.toml, bez zastępników."""
+    readme = (build_dist.ROOT / "README.md").read_text(encoding="utf-8")
+    v = build_dist.version()
+    assert f"uv tool install dist/sound_matcher-{v}-py3-none-any.whl" in readme
+    assert f"sound-matcher-{v}.zip" in readme
+    blocks = re.findall(r"^```.*?^```", readme, flags=re.M | re.S)
+    assert blocks and not [b for b in blocks if "<wersja>" in b]
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="brak uv")

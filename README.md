@@ -20,35 +20,95 @@ wielokanałowy (5.1, 7.1).
   2. zmienna środowiskowa `SOUND_MATCHER_FFMPEG`;
   3. `c:\soft-bez-instalacji\ffmpeg-full\bin`;
   4. `PATH`.
+- git, jeśli program pobierasz z repozytorium.
 
 ## Instalacja
 
-Wystarczy rozpakować paczkę `sound-matcher-<wersja>.zip` (albo sklonować repozytorium) i uruchomić
-launcher. Przy pierwszym uruchomieniu uv tworzy obok `.venv` i instaluje wszystko, czego program
-potrzebuje. Kolejne uruchomienia startują od razu.
+Kroki wykonuje się po kolei. Polecenia można wklejać bez zmian (PowerShell, cmd, Linux).
 
-Można też zainstalować program jako polecenie dostępne w całym systemie:
+### 1. Kod programu
+
+Z repozytorium:
 
 ```
-uv tool install sound_matcher-<wersja>-py3-none-any.whl      # z paczki wheel z dist/
-uv tool install .                                            # albo z katalogu z kodem
+git clone https://github.com/VitaliyOliynyk/sound-matcher.git
+cd sound-matcher
 ```
 
-Potem `sound-matcher` działa z dowolnego katalogu.
+albo z paczki `sound-matcher-0.2.0.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
+`sound-matcher-0.2.0`.
+
+W tym katalogu program działa od razu, przez launcher:
+
+```
+.\sound-matcher.bat --version
+```
+
+Na Linuksie: `./sound-matcher --version`. Przy pierwszym uruchomieniu uv tworzy obok `.venv`
+i instaluje wszystko, czego program potrzebuje. Kolejne uruchomienia startują od razu.
+
+To wystarczy, żeby korzystać z programu (dalej: [Użycie](#użycie)). Kroki 2 i 3 są opcjonalne.
+
+### 2. Paczki dystrybucyjne w `dist/` (opcjonalnie)
+
+Katalogu `dist/` nie ma w repozytorium. Paczki buduje się w katalogu repozytorium (w paczce ZIP nie ma
+skryptu `build_dist.py`):
+
+```
+uv run build_dist.py
+```
+
+Skrypt tworzy w `dist/` dwa pliki i na końcu wypisuje polecenie instalacji z kroku 3:
+
+- **`sound-matcher-0.2.0.zip`**: katalog `sound-matcher-0.2.0/` z tym, co potrzebne do uruchomienia:
+  kod (`sound_matcher/`), launchery `sound-matcher.bat` i `sound-matcher`, `pyproject.toml`, `uv.lock`
+  i ten README. Bez testów i plików deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`, LF dla
+  reszty), a skrypt dla Linuksa ma w archiwum prawo do wykonywania. Tę paczkę przekazuje się komuś,
+  kto nie klonuje repozytorium.
+- **`sound_matcher-0.2.0-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
+
+0.2.0 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
+mają niezacommitowane zmiany, skrypt to zaznacza.
+
+### 3. Polecenie `sound-matcher` w całym systemie (opcjonalnie)
+
+Z pliku wheel z kroku 2:
+
+```
+uv tool install dist/sound_matcher-0.2.0-py3-none-any.whl
+```
+
+albo bez budowania paczek, w katalogu z kodem (repozytorium albo rozpakowany ZIP):
+
+```
+uv tool install .
+```
+
+Potem `sound-matcher` działa z dowolnego katalogu:
+
+```
+sound-matcher --version
+```
+
+Jeśli system nie znajduje polecenia, `uv tool update-shell` dopisuje katalog narzędzi uv do `PATH`.
+Potem trzeba otworzyć nowe okno terminala.
 
 ## Użycie
 
+Składnia:
+
 ```
-sound-matcher.bat <źródło dźwięku> <plik z obrazem> [katalog wynikowy] [opcje]     (Windows)
-./sound-matcher   <źródło dźwięku> <plik z obrazem> [katalog wynikowy] [opcje]     (Linux)
-sound-matcher.bat <lista.csv> [katalog wynikowy] [opcje]                         (tryb wsadowy)
-uv run sound-matcher <…>                                                         (w katalogu projektu)
+.\sound-matcher.bat <źródło dźwięku> <plik z obrazem> [katalog wynikowy] [opcje]   (Windows)
+./sound-matcher     <źródło dźwięku> <plik z obrazem> [katalog wynikowy] [opcje]   (Linux)
+.\sound-matcher.bat <lista.csv> [katalog wynikowy] [opcje]                         (tryb wsadowy)
+sound-matcher <…>                                                                  (po instalacji z kroku 3)
+uv run sound-matcher <…>                                                           (w katalogu repozytorium)
 ```
 
 Przykład:
 
 ```
-sound-matcher.bat "in\Film PL.720p.mkv" "in\Film.2160p.DV.mkv"
+.\sound-matcher.bat "in\Film PL.720p.mkv" "in\Film.2160p.DV.mkv"
 ```
 
 Wynik dostaje nazwę pliku z obrazem (z rozszerzeniem `.mkv`) i trafia do katalogu wynikowego
@@ -85,7 +145,7 @@ in\Serial S01E01 PL.mp4;in\Serial.S01E01.2160p.mkv
 ```
 
 ```
-sound-matcher.bat lista.csv out
+.\sound-matcher.bat lista.csv out
 ```
 
 - Separator jest rozpoznawany sam. Przy średniku nazwy z przecinkami (`Film, The.mkv`) nie wymagają
@@ -179,25 +239,12 @@ Polecenia uruchamia się w katalogu repozytorium:
 | `uv sync` | tworzy `.venv` z programem (tryb edytowalny), bibliotekami i narzędziami testowymi |
 | `uv run sound-matcher …` | uruchamia program z kodu w repozytorium |
 | `uv run pytest` | uruchamia testy |
-| `uv run build_dist.py` | buduje paczkę dystrybucyjną w `dist/` (niżej) |
-| `uv version --bump minor` | podnosi wersję w `pyproject.toml` (`patch`, `minor`, `major`) |
+| `uv run build_dist.py` | buduje paczki w `dist/` (opis: [Instalacja](#instalacja), krok 2) |
+| `uv version --bump minor` | podnosi wersję w `pyproject.toml` (`patch`, `minor`, `major`); potem trzeba poprawić numer wersji w README (pilnuje tego test) |
 | `uv lock --upgrade` | aktualizuje wersje bibliotek w `uv.lock` |
 
 Testy generują sygnały i pliki testowe same (MKV, MP4, AVI, stereo i 5.1), więc nie potrzebują
 żadnych materiałów z zewnątrz.
-
-### Budowa paczki dystrybucyjnej
-
-`uv run build_dist.py` tworzy w `dist/`:
-
-- **`sound-matcher-<wersja>.zip`**: katalog `sound-matcher-<wersja>/` z tym, co potrzebne do
-  uruchomienia: kod (`sound_matcher/`), launchery `sound-matcher.bat` i `sound-matcher`, `pyproject.toml`,
-  `uv.lock` i ten README. Bez testów i plików deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`,
-  LF dla reszty), a skrypt dla Linuksa ma w archiwum prawo do wykonywania.
-- **`sound_matcher-<wersja>-py3-none-any.whl`**: paczka do `uv tool install`.
-
-Paczka powstaje z kopii roboczej. Jeśli pliki, które do niej trafiają, mają niezacommitowane zmiany,
-skrypt to zaznacza.
 
 ### Docker (Linux)
 

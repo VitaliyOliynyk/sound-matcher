@@ -92,6 +92,7 @@ def main() -> int:
     with zipfile.ZipFile(zip_path) as zf:
         for name in zf.namelist():
             print(f"  {name}")
+    print(f"\nInstalacja w systemie: uv tool install {wheel.relative_to(ROOT).as_posix()}")
     return 0
 
 
