@@ -7,7 +7,7 @@ import pytest
 
 from sound_matcher import events as E
 from sound_matcher import protocol
-from sound_matcher.cli import ConsoleProgress
+from sound_matcher.cli import ConsoleReporter
 
 PIECES = (E.PieceInfo("src", 0.0, 30.0, 1.5, 31.5, 1.5, 0.8), E.PieceInfo("gap", 30.0, 31.0))
 
@@ -46,11 +46,19 @@ def test_stage_progress_is_throttled_and_clamped():
 
 
 def test_console_progress(capsys):
-    show = ConsoleProgress()
+    console = ConsoleReporter()
     for e in (E.Progress(E.Stage.MUX), E.Progress(E.Stage.MUX, 0.101), E.Progress(E.Stage.MUX, 0.105),
               E.Log("x"), E.Progress(E.Stage.MUX, 1.0)):
-        show(e)
+        console(e)
     assert capsys.readouterr().out == "\r  mux:  10%\r  mux: gotowe      \n"
+
+
+def test_console_log_does_not_stick_to_progress(capsys):
+    console = ConsoleReporter()
+    console(E.Progress(E.Stage.SCAN, 0.5))
+    console.log("wiersz")
+    console.log("następny")
+    assert capsys.readouterr().out == "\r  skan:  50%\r" + " " * 12 + "\rwiersz\nnastępny\n"
 
 
 def test_console_does_not_load_gui():

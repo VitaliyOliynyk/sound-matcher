@@ -25,17 +25,6 @@ class Stage(StrEnum):
     VERIFY = "verify"
 
 
-STAGE_TEXT = {
-    Stage.PROBE: "odczyt plików",
-    Stage.DECODE_SOURCE: "dekodowanie źródła",
-    Stage.DECODE_TARGET: "dekodowanie celu",
-    Stage.SCAN: "skan prędkości",
-    Stage.MATCH: "dopasowanie",
-    Stage.MUX: "zapis",
-    Stage.VERIFY: "weryfikacja",
-}
-
-
 @dataclass(frozen=True)
 class Progress:
     stage: Stage

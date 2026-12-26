@@ -1,6 +1,6 @@
 [project]
 name = "sound-matcher"
-version = "0.2.0"
+version = "0.3.0"
 description = "Dopasowanie ścieżki dźwiękowej z jednego pliku do obrazu z drugiego (analiza widma, mux do MKV)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -9,12 +9,25 @@ dependencies = [
     "scipy>=1.11",
 ]
 
+[project.optional-dependencies]
+gui = [
+    "pyside6-essentials>=6.8",
+]
+
 [project.scripts]
 sound-matcher = "sound_matcher.cli:main"
+
+[project.gui-scripts]
+sound-matcher-gui = "sound_matcher.gui.__main__:main"
 
 [dependency-groups]
 dev = [
     "pytest>=8",
+]
+# testy okna i paczka z programem; osobno, żeby praca nad samą konsolą nie wymagała Qt
+gui-dev = [
+    "pytest-qt>=4.4",
+    "pyinstaller>=6.11",
 ]
 
 [build-system]
@@ -27,3 +40,4 @@ module-root = ""
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
+qt_api = "pyside6"

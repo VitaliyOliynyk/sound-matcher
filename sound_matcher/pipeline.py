@@ -79,6 +79,11 @@ def resolve_output(opts: Options) -> Path:
     return out
 
 
+def part_path(out: Path) -> Path:
+    """Plik, do którego powstaje wynik, zanim zastąpi plik docelowy."""
+    return out.with_name(out.stem + ".part.mkv")
+
+
 def fmt_time(t: float) -> str:
     sign = "-" if t < 0 else ""
     t = abs(t)
@@ -275,7 +280,7 @@ def _execute(cmd: Command, duration: float, out: Path, log: Log, emit: Listener)
     """Zapis przez plik .part; zwraca ścieżkę faktycznie zapisanego wyniku."""
     for w in cmd.warnings:
         log(f"UWAGA: {w}")
-    part = out.with_name(out.stem + ".part.mkv")
+    part = part_path(out)
     args = list(cmd.args)
     args[-1] = str(part)
     log("\nZapis: " + str(out))

@@ -26,11 +26,18 @@ STAGE_LABEL = {
 }
 
 
-class ConsoleProgress:
-    """Słuchacz zdarzeń: procent bieżącego etapu w jednej, nadpisywanej linii."""
+class ConsoleReporter:
+    """Raport na konsolę: linie dziennika i procent bieżącego etapu w jednej, nadpisywanej linii."""
 
     def __init__(self) -> None:
         self._shown: tuple[Stage, int] | None = None
+        self._width = 0                     # długość niedokończonej linii z procentem (0 = nie ma jej)
+
+    def log(self, text: str) -> None:
+        if self._width:
+            print("\r" + " " * self._width + "\r", end="")
+            self._width = 0
+        print(text)
 
     def __call__(self, event: Event) -> None:
         if not isinstance(event, Progress) or event.fraction is None:
@@ -41,9 +48,12 @@ class ConsoleProgress:
         self._shown = shown
         label, pct = STAGE_LABEL[event.stage], shown[1]
         if pct < 100:
-            print(f"\r  {label}: {pct:3d}%", end="", flush=True)
+            line = f"  {label}: {pct:3d}%"
+            print("\r" + line, end="", flush=True)
+            self._width = len(line)
         else:
             print(f"\r  {label}: gotowe      ")
+            self._width = 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -122,7 +132,8 @@ def _options(a: argparse.Namespace, source: Path, target: Path, out_dir: Path | 
 
 def _run(opts: Options, confirm) -> int:
     try:
-        run_job(opts, confirm_overwrite=confirm, emit=ConsoleProgress())
+        console = ConsoleReporter()
+        run_job(opts, confirm_overwrite=confirm, log=console.log, emit=console)
         return 0
     except (JobError, AlignError, ToolError) as e:
         print(f"\nBŁĄD: {e}", file=sys.stderr)
@@ -146,7 +157,8 @@ def _run_batch(csv_path: Path, opts: Options, confirm) -> int:
             else:
                 print(f"Gotowe wyniki ({len(existing)}) zostaną pominięte"
                       + (" (-y nadpisuje)." if confirm is None else "."))
-        items = run_batch(rows, opts, emit=ConsoleProgress())
+        console = ConsoleReporter()
+        items = run_batch(rows, opts, log=console.log, emit=console)
     except (JobError, ToolError) as e:
         print(f"\nBŁĄD: {e}", file=sys.stderr)
         return 1

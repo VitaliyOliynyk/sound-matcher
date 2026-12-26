@@ -126,17 +126,22 @@ def job_options(opts: Options, row: BatchRow) -> Options:
     return replace(opts, source=row.source, target=row.target, name=None)
 
 
+def duplicate_paths(paths: list[Path]) -> list[tuple[int, int]]:
+    """Pary indeksów (pierwszy, kolejny) wskazujących ten sam plik."""
+    seen: dict[str, int] = {}
+    dup = []
+    for k, p in enumerate(paths):
+        first = seen.setdefault(os.path.normcase(p.resolve()), k)
+        if first != k:
+            dup.append((first, k))
+    return dup
+
+
 def plan_outputs(rows: list[BatchRow], opts: Options) -> list[Path]:
     """Pliki wynikowe kolejnych pozycji; dwie pozycje nie mogą pisać do tego samego pliku."""
     outs = [resolve_output(job_options(opts, r)) for r in rows]
-    seen: dict[str, int] = {}
-    dup = []
-    for r, out in zip(rows, outs):
-        key = os.path.normcase(out.resolve())
-        if key in seen:
-            dup.append(f"wiersze {seen[key]} i {r.line}: ten sam plik wynikowy {out}")
-        else:
-            seen[key] = r.line
+    dup = [f"wiersze {rows[i].line} i {rows[k].line}: ten sam plik wynikowy {outs[k]}"
+           for i, k in duplicate_paths(outs)]
     if dup:
         raise JobError("Dwie pozycje listy zapisałyby ten sam plik wynikowy (ta sama nazwa pliku z obrazem):\n  "
                        + "\n  ".join(dup))
