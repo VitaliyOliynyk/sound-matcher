@@ -244,7 +244,9 @@ class MainWindow(QMainWindow):
 
     def _edit_current(self) -> None:
         job = self.table.current_job()
-        if job and not job.active:
+        if job and self.controller.queue.is_waiting(job):
+            self.error("Ta para czeka w kolejce", "Edycja będzie możliwa po zakończeniu albo przerwaniu pracy.")
+        elif job and not job.active:
             dialog = PairDialog(self, self._ffmpeg_dir, lambda: self.settings.last_dir, job=job)
             if dialog.exec():
                 dialog.apply()

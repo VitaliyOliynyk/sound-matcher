@@ -61,7 +61,9 @@ class Controller(QObject):
         return True
 
     def remove(self, jobs: list[Job]) -> None:
-        self.model.remove([j for j in jobs if not j.active])
+        jobs = [j for j in jobs if not j.active]
+        self.queue.discard(jobs)
+        self.model.remove(jobs)
 
     def start(self, analyze_only: bool = False, only: list[Job] | None = None) -> None:
         """Uruchamia pary bez wyniku albo dokładnie te z `only`."""

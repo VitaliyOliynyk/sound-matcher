@@ -105,6 +105,22 @@ def test_cancel_stops_current_and_keeps_the_rest_waiting(qtbot, controller, tmp_
     assert [j.state for j in controller.model.jobs] == [State.CANCELLED, State.WAITING]
 
 
+def test_removed_pair_leaves_the_queue(qtbot, controller, tmp_path):
+    controller.add(*jobs(tmp_path, "slow", "ok", "ok"))
+    controller.start()
+    first, second, third = controller.model.jobs
+    assert controller.queue.is_waiting(second) and not controller.queue.is_waiting(first)
+    controller.remove([first, second])                          # trwająca para zostaje
+    assert controller.model.jobs == [first, third]
+    started = []
+    controller.queue.job_changed.connect(lambda j: started.append(j) if j.active else None)
+    qtbot.waitUntil(lambda: first.fraction == 0.5, timeout=10000)
+    with qtbot.waitSignal(controller.queue.drained, timeout=15000):
+        controller.queue._client.cancel()                       # kończy tylko bieżącą parę
+    assert second not in started and second.state is State.WAITING
+    assert third.state is State.DONE
+
+
 def test_deaf_process_is_killed_and_part_file_removed(qtbot, controller, tmp_path, monkeypatch):
     monkeypatch.setattr(worker_client, "CANCEL_TIMEOUT_MS", 300)
     controller.add(*jobs(tmp_path, "deaf"))

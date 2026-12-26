@@ -39,13 +39,25 @@ def themed(request, qapp):
     theme.apply(qapp, request.param)
 
 
+def show(qtbot, w: MainWindow) -> MainWindow:
+    """Po nieudanym teście kończy pracę, zanim okno zapyta o jej przerwanie i zatrzyma testy."""
+    def stop(_window) -> None:
+        if w.controller.queue.running:
+            w.controller.cancel()
+            qtbot.waitUntil(lambda: not w.controller.queue.running, timeout=10000)
+
+    qtbot.addWidget(w, before_close_func=stop)
+    w.show()
+    return w
+
+
 @pytest.fixture
 def window(qtbot, settings, dialogs, queue, themed, monkeypatch):
     monkeypatch.setattr(Controller, "has_ffmpeg", lambda self: True)
     w = MainWindow(settings, Controller(settings, dialogs, queue))
-    qtbot.addWidget(w)
-    w.show()
-    return w
+    w.errors = []
+    monkeypatch.setattr(w, "error", lambda title, text: w.errors.append(f"{title}: {text}"))
+    return show(qtbot, w)
 
 
 # ---------------------------------------------------------------- okno główne
@@ -64,6 +76,21 @@ def test_buttons_follow_the_state(qtbot, window, tmp_path):
     assert window.start_button.isVisible() and not window.cancel_button.isVisible()
     qtbot.mouseClick(window.remove_button, Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 0
+
+
+def test_queued_pair_cannot_be_edited(qtbot, window, tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(PairDialog, "exec", lambda self: opened.append(self.windowTitle()))
+    window.controller.add(Job(tmp_path / "slow-0.mp4", tmp_path / "a.mkv"), Job(tmp_path / "ok-1.mp4", tmp_path / "b.mkv"))
+    window.controller.start()
+    window.table.select(1)
+    window._edit_current()
+    assert not opened and "kolejce" in window.errors[0]
+    with qtbot.waitSignal(window.controller.queue.running_changed, timeout=10000):
+        window.controller.cancel()
+    window.table.select(1)
+    window._edit_current()
+    assert opened == ["Edycja pary"]
 
 
 def test_details_show_result_and_log(qtbot, window, tmp_path):
@@ -142,8 +169,7 @@ def test_closing_during_work_asks_first(qtbot, window, tmp_path, monkeypatch, an
 def test_missing_ffmpeg_blocks_start(qtbot, settings, dialogs, queue, monkeypatch, tmp_path):
     monkeypatch.setattr(Controller, "has_ffmpeg", lambda self: False)
     w = MainWindow(settings, Controller(settings, dialogs, queue))
-    qtbot.addWidget(w)
-    w.show()
+    show(qtbot, w)
     w.controller.add(Job(tmp_path / "ok-0.mp4", tmp_path / "o.mkv"))
     assert w.banner.isVisible() and not w.start_button.isEnabled()
 
@@ -252,8 +278,7 @@ def test_full_run(qtbot, settings, dialogs, media, tmp_path):
     """Prawdziwy proces `--events json` i ffmpeg."""
     controller = Controller(settings, dialogs)
     w = MainWindow(settings, controller)
-    qtbot.addWidget(w)
-    w.show()
+    show(qtbot, w)
     w.panel.out_dir.set_path(tmp_path / "wynik")
     controller.add(Job(*media))
     with qtbot.waitSignal(controller.queue.drained, timeout=90000):

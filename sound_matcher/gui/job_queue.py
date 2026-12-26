@@ -44,6 +44,14 @@ class JobQueue(QObject):
         self._next()
         self.running_changed.emit(True)
 
+    def is_waiting(self, job: Job) -> bool:
+        """Para ma już ustalone opcje i czeka na swoją kolej."""
+        return any(j is job for j, _ in self._tasks)
+
+    def discard(self, jobs: list[Job]) -> None:
+        """Czekające pary, które już się nie uruchomią (np. usunięte z listy)."""
+        self._tasks = [(j, o) for j, o in self._tasks if j not in jobs]
+
     def cancel(self) -> None:
         """Przerywa bieżącą parę; pozostałe wracają do oczekujących."""
         self._tasks.clear()
