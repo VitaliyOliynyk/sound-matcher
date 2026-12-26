@@ -19,6 +19,7 @@ from scipy.fft import irfft, next_fast_len, rfft
 
 from . import features as F
 from .correlate import local_peaks, parabolic, robust_z, window_ncc, xcorr_full
+from .events import Listener, Stage, ignore, stage_progress
 
 STD_SPEEDS = (1.0, 25 / 23.976, 23.976 / 25, 25 / 24, 24 / 25, 24 / 23.976, 23.976 / 24)
 COARSE_HOP = F.HOP * F.COARSE_T
@@ -127,7 +128,8 @@ def _stretch(c: np.ndarray, speed: float) -> np.ndarray:
     return c[i0] * (1 - frac) + c[i0 + 1] * frac
 
 
-def speed_scan(ct: np.ndarray, cs1: np.ndarray, p: Params) -> tuple[float, int, float]:
+def speed_scan(ct: np.ndarray, cs1: np.ndarray, p: Params,
+               on_progress: Callable[[float], None] = lambda _f: None) -> tuple[float, int, float]:
     """Zwraca (prędkość, przesunięcie zgrubne [ramki 50 ms], wyrazistość z)."""
     grid = set(np.round(np.arange(p.speed_min, p.speed_max + 1e-9, 0.001), 6).tolist())
     grid |= {s for s in STD_SPEEDS if p.speed_min <= s <= p.speed_max}
@@ -136,7 +138,7 @@ def speed_scan(ct: np.ndarray, cs1: np.ndarray, p: Params) -> tuple[float, int, 
     n = next_fast_len(na + nb_max - 1, real=True)
     a_spec = np.conj(rfft(ct, n, axis=0))
     best = (-np.inf, 1.0, 0)
-    for s in sorted(grid):
+    for k, s in enumerate(sorted(grid), 1):
         cs = _stretch(cs1, s)
         r = irfft((a_spec * rfft(cs, n, axis=0)).sum(axis=1), n)
         c = np.concatenate([r[n - (na - 1):], r[: cs.shape[0]]])
@@ -144,12 +146,13 @@ def speed_scan(ct: np.ndarray, cs1: np.ndarray, p: Params) -> tuple[float, int, 
         j = int(np.argmax(z))
         if z[j] > best[0]:
             best = (float(z[j]), s, j - (na - 1))
+        on_progress(k / len(grid))
     return best[1], best[2], best[0]
 
 
 # ---------------------------------------------------------------- okna i Viterbi
 
-def _coarse_windows(ct, cs, lag_g, p: Params):
+def _coarse_windows(ct, cs, lag_g, p: Params, on_progress: Callable[[float], None]):
     wc = int(round(p.win_s / COARSE_HOP))
     step = int(round(p.step_s / COARSE_HOP))
     rc = int(round(p.max_shift / COARSE_HOP))
@@ -161,6 +164,7 @@ def _coarse_windows(ct, cs, lag_g, p: Params):
     for t0 in starts:
         p0, ncc = window_ncc(ct[t0:t0 + wc], cs, t0 + lag_g - rc, t0 + lag_g + rc)
         out.append((t0, p0, ncc))
+        on_progress(len(out) / len(starts))
     return out, wc
 
 
@@ -269,13 +273,15 @@ def _fit_slope(ws: list[WindowResult], runs: np.ndarray) -> float:
 # ---------------------------------------------------------------- główna funkcja
 
 def align(src: np.ndarray, targets: dict[int, np.ndarray], p: Params | None = None,
-          log: Log = print, ref_track: int | None = None, duration: float | None = None) -> Alignment:
+          log: Log = print, ref_track: int | None = None, duration: float | None = None,
+          emit: Listener = ignore) -> Alignment:
     """duration: koniec osi czasu celu (czas pliku z obrazem); domyślnie długość ścieżki referencyjnej."""
     p = p or Params()
     tgt_dur = max(x.size for x in targets.values()) / F.SR
     src_dur = src.size / F.SR
 
     log("  cechy widmowe…")
+    scan_progress = stage_progress(emit, Stage.SCAN)
     fs1 = F.features(src)
     cs1 = F.coarsen(fs1)
     tfeat = {i: F.features(x) for i, x in targets.items()}
@@ -284,8 +290,8 @@ def align(src: np.ndarray, targets: dict[int, np.ndarray], p: Params | None = No
     log("  skan prędkości i wybór ścieżki referencyjnej…")
     scores: dict[int, float] = {}
     scans: dict[int, tuple[float, int]] = {}
-    for i, ct in tco.items():
-        s_i, lag_i, z_i = speed_scan(ct, cs1, p)
+    for n, (i, ct) in enumerate(tco.items()):
+        s_i, lag_i, z_i = speed_scan(ct, cs1, p, lambda f, n=n: scan_progress((n + f) / len(tco)))
         scores[i], scans[i] = z_i, (s_i, lag_i)
         log(f"    ścieżka celu #{i}: z={z_i:.1f}, prędkość≈{s_i:.5f}, przesunięcie≈{lag_to_offset(lag_i * F.COARSE_T, s_i):+.2f} s")
     ref = ref_track if ref_track is not None else max(scores, key=scores.get)
@@ -300,18 +306,19 @@ def align(src: np.ndarray, targets: dict[int, np.ndarray], p: Params | None = No
     snap_tol = min(p.snap_tol, 0.004 / max(tgt_dur, 1.0))
     max_it = p.speed_iterations
     for it in range(max_it):
+        match_progress = stage_progress(emit, Stage.MATCH)          # każda runda liczona od zera
         fs = fs1 if abs(speed - 1.0) < 1e-12 else F.features(src, speed)
         cs = F.coarsen(fs)
         if it > 0:
             lag_g = speed_scan_fixed(ct, cs)
         log(f"  lokalne dopasowanie (prędkość {speed:.6f})…")
-        wins, wc = _coarse_windows(ct, cs, lag_g, p)
+        wins, wc = _coarse_windows(ct, cs, lag_g, p, lambda f: match_progress(0.8 * f))
         states = _states(wins, lag_g, p)
         path = viterbi(_emissions(wins, states), p.switch_penalty)
 
         wf = wc * F.COARSE_T
         results: list[WindowResult] = []
-        for (t0, p0, ncc), st in zip(wins, path):
+        for n, ((t0, p0, ncc), st) in enumerate(zip(wins, path), 1):
             tf0 = t0 * F.COARSE_T
             w = WindowResult(t0=tf0 * F.HOP, t1=(tf0 + wf) * F.HOP, state=int(st))
             k = t0 + states[st] - p0
@@ -320,6 +327,7 @@ def align(src: np.ndarray, targets: dict[int, np.ndarray], p: Params | None = No
             w.lag, w.ncc = lag, val
             w.reliable = lag is not None and val >= p.tau
             results.append(w)
+            match_progress(0.8 + 0.2 * n / len(wins))
 
         runs = _runs(results, p)
         rel = [(results[i], k) for k, r in enumerate(runs) for i in r.rel]

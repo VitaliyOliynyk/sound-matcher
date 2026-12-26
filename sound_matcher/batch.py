@@ -7,8 +7,10 @@ import time
 import traceback
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Iterable
 
-from .align import AlignError
+from .align import AlignError, Piece
+from .events import Listener, PieceInfo, ignore
 from .pipeline import LOW_CONFIDENCE, MEDIA_EXT, JobError, JobResult, Log, Options, fmt_time, resolve_output, run_job
 from .tools import ToolError, find_tools
 
@@ -141,7 +143,7 @@ def plan_outputs(rows: list[BatchRow], opts: Options) -> list[Path]:
     return outs
 
 
-def run_batch(rows: list[BatchRow], opts: Options, log: Log = print) -> list[BatchItem]:
+def run_batch(rows: list[BatchRow], opts: Options, log: Log = print, emit: Listener = ignore) -> list[BatchItem]:
     """Kolejne pary po kolei. Błąd jednej pozycji nie przerywa listy; Ctrl+C kończy ją po bieżącej."""
     find_tools(opts.ffmpeg_dir)                 # brak ffmpeg wychodzi od razu, a nie przy każdej pozycji
     outs = plan_outputs(rows, opts)
@@ -155,7 +157,7 @@ def run_batch(rows: list[BatchRow], opts: Options, log: Log = print) -> list[Bat
             continue
         t0 = time.monotonic()
         try:
-            item.result = run_job(job_options(opts, r), log=log)
+            item.result = run_job(job_options(opts, r), log=log, emit=emit)
             item.status = "ok"
         except (JobError, AlignError, ToolError, OSError) as e:
             item.status, item.message = "error", str(e)
@@ -178,19 +180,26 @@ def exit_code(items: list[BatchItem]) -> int:
     return 1 if any(i.status == "error" for i in items) else 0
 
 
+def weak_pieces(pieces: Iterable[Piece | PieceInfo]) -> int:
+    return sum(p.kind == "src" and p.confidence < LOW_CONFIDENCE for p in pieces)
+
+
+def needs_review(pieces: Iterable[Piece | PieceInfo], p95_ms: float | None) -> bool:
+    """Czy wynik trzeba sprawdzić ręcznie: fragmenty o niskiej pewności albo za duży rozjazd."""
+    return weak_pieces(pieces) > 0 or (p95_ms is not None and p95_ms > REVIEW_MS)
+
+
 def _notes(res: JobResult) -> list[str]:
+    pieces = res.alignment.pieces if res.alignment else []
+    p95 = res.residual_ms[1] if res.residual_ms else None
     notes = []
-    weak = 0
-    if res.alignment:
-        gaps = sum(p.kind == "gap" for p in res.alignment.pieces)
-        weak = sum(p.kind == "src" and p.confidence < LOW_CONFIDENCE for p in res.alignment.pieces)
-        if gaps:
-            notes.append(f"luki: {gaps}")
-        if weak:
-            notes.append(f"niska pewność: {weak} fragm.")
-    if res.residual_ms:
-        notes.append(f"rozjazd 95%: {res.residual_ms[1]:.1f} ms")
-    if weak or (res.residual_ms and res.residual_ms[1] > REVIEW_MS):
+    if gaps := sum(p.kind == "gap" for p in pieces):
+        notes.append(f"luki: {gaps}")
+    if weak := weak_pieces(pieces):
+        notes.append(f"niska pewność: {weak} fragm.")
+    if p95 is not None:
+        notes.append(f"rozjazd 95%: {p95:.1f} ms")
+    if needs_review(pieces, p95):
         notes.append("DO SPRAWDZENIA")
     return notes
 

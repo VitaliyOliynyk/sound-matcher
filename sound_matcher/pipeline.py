@@ -12,6 +12,7 @@ import numpy as np
 
 from . import features as F
 from .align import Alignment, Params, Piece, align, residuals
+from .events import Analysis, DriftSpan, Listener, PieceInfo, Progress, Stage, Verified, ignore, stage_progress
 from .probe import AudioStream, MediaInfo, probe
 from .render import (Command, Cover, Encoder, TrackMeta, can_copy_audio, copy_command, cover_from_stream,
                      encode_command, encoder_for)
@@ -87,7 +88,9 @@ def fmt_time(t: float) -> str:
 
 
 def run_job(opts: Options, confirm_overwrite: Callable[[Path], bool] | None = None,
-            log: Log = print) -> JobResult:
+            log: Log = print, emit: Listener = ignore) -> JobResult:
+    """log: raport dla człowieka; emit: zdarzenia dla programu (postęp, wynik analizy i weryfikacji)."""
+    emit(Progress(Stage.PROBE))
     tools = find_tools(opts.ffmpeg_dir)
     for p in (opts.source, opts.target):
         if not p.is_file():
@@ -122,7 +125,7 @@ def run_job(opts: Options, confirm_overwrite: Callable[[Path], bool] | None = No
 
     with tempfile.TemporaryDirectory(prefix="sound-matcher-") as tmp:
         covers = [] if opts.analyze_only else _extract_covers(tools, tgt, Path(tmp))
-        return _process(opts, tools, src, tgt, st, meta, enc, out, covers, log)
+        return _process(opts, tools, src, tgt, st, meta, enc, out, covers, log, emit)
 
 
 def _extract_covers(tools: Tools, tgt: MediaInfo, tmp: Path) -> list[Cover]:
@@ -137,7 +140,7 @@ def _extract_covers(tools: Tools, tgt: MediaInfo, tmp: Path) -> list[Cover]:
 
 
 def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: AudioStream, meta: TrackMeta,
-             enc: Encoder, out: Path, covers: list[Cover], log: Log) -> JobResult:
+             enc: Encoder, out: Path, covers: list[Cover], log: Log, emit: Listener) -> JobResult:
     diff = abs(src.duration - tgt.duration)
     if diff <= opts.tolerance and not opts.force:
         log(f"\nDługości są równe (różnica {diff:.3f} s ≤ {opts.tolerance} s): zwykły mux bez dopasowania.")
@@ -153,7 +156,7 @@ def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: Au
             cmd = encode_command(tools.ffmpeg, tgt, src, opts.src_track, 0, [Piece("src", 0.0, tgt.duration)],
                                  1.0, opts.fill_gaps, meta, enc, out, covers)
         _check_space(out, tgt, st, enc if not copy else None)
-        out = _execute(cmd, tgt.duration, out, log)
+        out = _execute(cmd, tgt.duration, out, log, emit)
         _show_output(tools, out, tgt, log)
         return JobResult(out, "shortcut")
 
@@ -161,11 +164,15 @@ def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: Au
         raise JobError("Plik z obrazem nie ma żadnej ścieżki audio, więc nie ma do czego dopasować dźwięku.")
     log(f"\nRóżnica długości {src.duration - tgt.duration:+.3f} s: analiza widma.")
     log("  dekodowanie audio…")
-    src_audio = decode_mono(tools, src.path, opts.src_track, F.SR)
+    src_audio = decode_mono(tools, src.path, opts.src_track, F.SR, src.duration,
+                            stage_progress(emit, Stage.DECODE_SOURCE))
     tracks = [opts.ref_track] if opts.ref_track is not None else range(len(tgt.audio))
-    targets = {i: decode_mono(tools, tgt.path, i, F.SR) for i in tracks}
+    progress = stage_progress(emit, Stage.DECODE_TARGET)
+    targets = {i: decode_mono(tools, tgt.path, i, F.SR, tgt.duration, _part(progress, k, len(tracks)))
+               for k, i in enumerate(tracks)}
     al = align(src_audio, targets, Params(max_shift=opts.max_shift), log=log,
-               ref_track=opts.ref_track, duration=tgt.duration)
+               ref_track=opts.ref_track, duration=tgt.duration, emit=emit)
+    emit(analysis_event(al))
     copy_ok = al.is_pure_offset() and can_copy_audio(st) and not opts.reencode
     print_report(al, tgt, opts.fill_gaps, log)
     log("Tryb: " + _mode_text(copy_ok, st, enc, opts.codec))
@@ -180,8 +187,8 @@ def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: Au
         for attempt in range(3):
             cmd = copy_command(tools.ffmpeg, tgt, src, opts.src_track, al.segments[0].offset, meta, out,
                                ts_shift=shift, covers=covers)
-            written = _execute(cmd, tgt.duration, out, log)
-            res = verify(tools, written, al, log)
+            written = _execute(cmd, tgt.duration, out, log, emit)
+            res = verify(tools, written, al, log, emit)
             if res is None or abs(res[0]) <= 2.0 or attempt == 2:
                 break
             shift -= res[0] / 1000.0
@@ -191,10 +198,25 @@ def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: Au
 
     cmd = encode_command(tools.ffmpeg, tgt, src, opts.src_track, al.ref_track, al.pieces, al.speed,
                          opts.fill_gaps, meta, enc, out, covers)
-    out = _execute(cmd, tgt.duration, out, log)
+    out = _execute(cmd, tgt.duration, out, log, emit)
     _show_output(tools, out, tgt, log)
-    res = verify(tools, out, al, log) if opts.verify else None
+    res = verify(tools, out, al, log, emit) if opts.verify else None
     return JobResult(out, "encode", al, res)
+
+
+def _part(on_progress: Callable[[float], None], k: int, n: int) -> Callable[[float], None]:
+    """Postęp k-tej z n równych części etapu."""
+    return lambda fraction: on_progress((k + min(1.0, fraction)) / n)
+
+
+def analysis_event(al: Alignment) -> Analysis:
+    def info(p: Piece) -> PieceInfo:
+        if p.kind != "src":
+            return PieceInfo(p.kind, float(p.t0), float(p.t1))
+        return PieceInfo(p.kind, float(p.t0), float(p.t1), float(al.speed * p.t0 + p.offset),
+                         float(al.speed * p.t1 + p.offset), float(p.offset), float(p.confidence))
+    return Analysis(float(al.speed), al.ref_track, float(al.reliable_ratio), float(al.src_duration),
+                    float(al.tgt_duration), tuple(info(p) for p in al.pieces))
 
 
 def _describe(src: MediaInfo, tgt: MediaInfo, log: Log) -> None:
@@ -249,7 +271,7 @@ def _check_replaceable(out: Path) -> None:
     os.replace(probe_name, out)
 
 
-def _execute(cmd: Command, duration: float, out: Path, log: Log) -> Path:
+def _execute(cmd: Command, duration: float, out: Path, log: Log, emit: Listener) -> Path:
     """Zapis przez plik .part; zwraca ścieżkę faktycznie zapisanego wyniku."""
     for w in cmd.warnings:
         log(f"UWAGA: {w}")
@@ -259,7 +281,7 @@ def _execute(cmd: Command, duration: float, out: Path, log: Log) -> Path:
     log("\nZapis: " + str(out))
     try:
         try:
-            run_ffmpeg_with_progress(args, duration, "mux")
+            run_ffmpeg_with_progress(args, duration, stage_progress(emit, Stage.MUX))
         except BaseException:
             part.unlink(missing_ok=True)
             raise
@@ -305,15 +327,16 @@ def _show_output(tools, out: Path, tgt: MediaInfo, log: Log) -> None:
         log("  UWAGA: okładka z pliku z obrazem nie została przeniesiona.")
 
 
-def verify(tools, out: Path, al: Alignment, log: Log) -> tuple[float, float] | None:
+def verify(tools, out: Path, al: Alignment, log: Log, emit: Listener = ignore) -> tuple[float, float] | None:
     """Nowa ścieżka #1 vs skopiowana ścieżka referencyjna w tym samym pliku wynikowym.
 
     Porównanie wewnątrz jednego pliku nie zależy od tego, jak dana wersja ffmpeg ustala
     początek osi czasu (np. ujemny start AAC z CodecDelay).
     """
     log("Weryfikacja synchronizacji wyniku…")
-    new_audio = decode_mono(tools, out, 0, F.SR)
-    ref_audio = decode_mono(tools, out, 1 + al.ref_track, F.SR)
+    progress = stage_progress(emit, Stage.VERIFY)
+    new_audio = decode_mono(tools, out, 0, F.SR, al.tgt_duration, _part(progress, 0, 2))
+    ref_audio = decode_mono(tools, out, 1 + al.ref_track, F.SR, al.tgt_duration, _part(progress, 1, 2))
     res = residuals(new_audio, ref_audio, al.pieces)
     if not res:
         log("  brak pewnych fragmentów do pomiaru")
@@ -331,7 +354,10 @@ def verify(tools, out: Path, al: Alignment, log: Log) -> tuple[float, float] | N
             spans[-1].append((t, lag))
         else:
             spans.append([(t, lag)])
-    for sp in (s for s in spans if len(s) >= 2):
-        log(f"  UWAGA: {fmt_time(sp[0][0] - 6)}–{fmt_time(sp[-1][0] + 6)}: rozjazd ok. "
-            f"{np.median([lag for _, lag in sp]):+.0f} ms. Sprawdź ten fragment ręcznie.")
-    return float(np.median(ms)), float(np.percentile(a, 95))
+    drifts = tuple(DriftSpan(float(sp[0][0] - 6), float(sp[-1][0] + 6), float(np.median([lag for _, lag in sp])))
+                   for sp in spans if len(sp) >= 2)
+    for d in drifts:
+        log(f"  UWAGA: {fmt_time(d.t0)}–{fmt_time(d.t1)}: rozjazd ok. {d.ms:+.0f} ms. Sprawdź ten fragment ręcznie.")
+    median, p95 = float(np.median(ms)), float(np.percentile(a, 95))
+    emit(Verified(median, p95, drifts))
+    return median, p95

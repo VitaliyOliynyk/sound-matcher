@@ -5,13 +5,21 @@ import os
 import shutil
 import subprocess
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO, Callable, Iterator
 
 import numpy as np
 
 DEFAULT_FFMPEG_DIR = r"c:\soft-bez-instalacji\ffmpeg-full\bin"
 ENV_FFMPEG_DIR = "SOUND_MATCHER_FFMPEG"
+
+OnProgress = Callable[[float], None]        # ułamek wykonanej pracy, 0..1
+
+
+def _no_progress(_fraction: float) -> None:
+    pass
 
 
 class ToolError(RuntimeError):
@@ -55,8 +63,37 @@ def run(cmd: list[str], *, capture_stdout: bool = True) -> subprocess.CompletedP
     return proc
 
 
-def decode_mono(tools: Tools, path: Path, audio_index: int, sr: int) -> np.ndarray:
-    """Dekoduje ścieżkę audio (indeks względny 0:a:N) do mono float32 o częstotliwości sr."""
+@contextmanager
+def _streaming(cmd: list[str]) -> Iterator[IO[bytes]]:
+    """Uruchamia proces i oddaje jego stdout do czytania na bieżąco.
+
+    Wyjątek w bloku (także Ctrl+C i JobCancelled) kończy proces, a niezerowy kod wyjścia daje ToolError.
+    """
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    err: list[bytes] = []
+    reader = threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True)
+    reader.start()
+    try:
+        yield proc.stdout
+    except BaseException:
+        proc.kill()
+        raise
+    finally:
+        proc.stdout.close()
+        proc.wait()
+        reader.join()
+        proc.stderr.close()
+    if proc.returncode != 0:
+        tail = b"".join(err).decode("utf-8", "replace").strip()[-3000:]
+        raise ToolError(f"{Path(cmd[0]).name} zakończył się kodem {proc.returncode}:\n{tail}")
+
+
+def decode_mono(tools: Tools, path: Path, audio_index: int, sr: int, duration: float = 0.0,
+                on_progress: OnProgress = _no_progress) -> np.ndarray:
+    """Dekoduje ścieżkę audio (indeks względny 0:a:N) do mono float32 o częstotliwości sr.
+
+    duration: spodziewany czas [s], potrzebny tylko do liczenia postępu.
+    """
     cmd = [
         tools.ffmpeg, "-nostdin", "-v", "error", "-i", str(path),
         "-map", f"0:a:{audio_index}", "-vn", "-sn", "-dn",
@@ -64,31 +101,27 @@ def decode_mono(tools: Tools, path: Path, audio_index: int, sr: int) -> np.ndarr
         "-af", "aresample=async=1:first_pts=0",
         "-ac", "1", "-ar", str(sr), "-f", "f32le", "-",
     ]
-    proc = run(cmd)
-    return np.frombuffer(proc.stdout, dtype="<f4").astype(np.float32)
+    expected = duration * sr * 4
+    data = bytearray()
+    with _streaming(cmd) as stdout:
+        while chunk := stdout.read1(1 << 16):
+            data += chunk
+            if expected > 0:
+                on_progress(len(data) / expected)
+    on_progress(1.0)
+    return np.frombuffer(data, dtype="<f4").astype(np.float32)
 
 
-def run_ffmpeg_with_progress(cmd: list[str], total_seconds: float, label: str) -> None:
-    """Uruchamia ffmpeg z -progress pipe:1 i rysuje procent w jednej linii."""
+def run_ffmpeg_with_progress(cmd: list[str], total_seconds: float, on_progress: OnProgress = _no_progress) -> None:
+    """Uruchamia ffmpeg z -progress pipe:1 i zgłasza postęp 0..1."""
     full = [cmd[0], "-nostdin", "-hide_banner", "-v", "error", "-nostats", "-progress", "pipe:1", *cmd[1:]]
-    proc = subprocess.Popen(full, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    err_chunks: list[bytes] = []
-    reader = threading.Thread(target=lambda: err_chunks.append(proc.stderr.read()), daemon=True)
-    reader.start()
-    last = -1
-    for raw in proc.stdout:
-        line = raw.decode("ascii", "replace").strip()
-        if line.startswith("out_time_us=") and total_seconds > 0:
-            try:
-                pct = int(min(100.0, int(line.split("=", 1)[1]) / 1e6 / total_seconds * 100))
-            except ValueError:
-                continue
-            if pct != last:
-                print(f"\r  {label}: {pct:3d}%", end="", flush=True)
-                last = pct
-    proc.wait()
-    reader.join()
-    print(f"\r  {label}: {'gotowe' if proc.returncode == 0 else 'BŁĄD'}      ")
-    if proc.returncode != 0:
-        tail = b"".join(err_chunks).decode("utf-8", "replace").strip()[-3000:]
-        raise ToolError(f"ffmpeg zakończył się kodem {proc.returncode}:\n{tail}")
+    with _streaming(full) as stdout:
+        for raw in stdout:
+            line = raw.decode("ascii", "replace").strip()
+            if line.startswith("out_time_us=") and total_seconds > 0:
+                try:
+                    done = int(line.split("=", 1)[1]) / 1e6
+                except ValueError:                  # "N/A" przed pierwszym pakietem
+                    continue
+                on_progress(done / total_seconds)
+    on_progress(1.0)

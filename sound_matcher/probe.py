@@ -101,8 +101,16 @@ class MediaInfo:
 
 
 def probe(tools: Tools, path: Path) -> MediaInfo:
-    proc = run([tools.ffprobe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)])
-    data = json.loads(proc.stdout.decode("utf-8", "replace"))
+    return parse_probe(path, run(probe_command(tools, path)).stdout)
+
+
+def probe_command(tools: Tools, path: Path) -> list[str]:
+    return [tools.ffprobe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)]
+
+
+def parse_probe(path: Path, output: bytes) -> MediaInfo:
+    """Metadane z wyjścia polecenia `probe_command`."""
+    data = json.loads(output.decode("utf-8", "replace"))
     fmt = data.get("format", {})
     info = MediaInfo(path=path, format_name=fmt.get("format_name", ""), duration=_float(fmt.get("duration")),
                      size=int(_float(fmt.get("size"))))

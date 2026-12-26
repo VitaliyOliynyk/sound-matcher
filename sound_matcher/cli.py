@@ -9,11 +9,41 @@ from pathlib import Path
 from . import __version__
 from .align import AlignError
 from .batch import exit_code, plan_outputs, plural, print_summary, read_csv, run_batch
+from .events import Event, Progress, Stage
 from .pipeline import DEFAULT_OUT_DIR, MEDIA_EXT, JobError, Options, run_job
 from .render import CODECS
 from .tools import ToolError
+from .worker import run_events
 
 CSV_EXT = {".csv"}
+STAGE_LABEL = {
+    Stage.DECODE_SOURCE: "dekodowanie źródła",
+    Stage.DECODE_TARGET: "dekodowanie celu",
+    Stage.SCAN: "skan",
+    Stage.MATCH: "dopasowanie",
+    Stage.MUX: "mux",
+    Stage.VERIFY: "pomiar",
+}
+
+
+class ConsoleProgress:
+    """Słuchacz zdarzeń: procent bieżącego etapu w jednej, nadpisywanej linii."""
+
+    def __init__(self) -> None:
+        self._shown: tuple[Stage, int] | None = None
+
+    def __call__(self, event: Event) -> None:
+        if not isinstance(event, Progress) or event.fraction is None:
+            return
+        shown = event.stage, int(event.fraction * 100)
+        if shown == self._shown:
+            return
+        self._shown = shown
+        label, pct = STAGE_LABEL[event.stage], shown[1]
+        if pct < 100:
+            print(f"\r  {label}: {pct:3d}%", end="", flush=True)
+        else:
+            print(f"\r  {label}: gotowe      ")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,6 +81,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("-y", "--overwrite", action="store_true",
                     help="nadpisz istniejący plik wynikowy (lista CSV: bez -y gotowe wyniki są pomijane)")
     ap.add_argument("--ffmpeg-dir", help="katalog z ffmpeg i ffprobe")
+    ap.add_argument("--events", choices=["json"],
+                    help="dla programów: przebieg zadania jako zdarzenia na stdout, jedna linia JSON na zdarzenie "
+                         "(linia „cancel” na stdin przerywa; tylko pojedyncza para)")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return ap
 
@@ -67,11 +100,14 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("przy liście CSV podaj po niej najwyżej katalog wynikowy")
         if a.name:
             ap.error("opcja -o/--name nie działa z listą CSV (nazwy wyników pochodzą od plików z obrazem)")
+        if a.events:
+            ap.error("opcja --events nie działa z listą CSV (uruchom osobno każdą parę)")
         # source/target szablonu są nadpisywane dla każdej pary z listy
         return _run_batch(a.source, _options(a, a.source, a.source, a.target), confirm=None)
     if a.target is None:
         ap.error("brak pliku z obrazem")
-    return _run(_options(a, a.source, a.target, a.out_dir), confirm=None)
+    opts = _options(a, a.source, a.target, a.out_dir)
+    return run_events(opts) if a.events else _run(opts, confirm=None)
 
 
 def _options(a: argparse.Namespace, source: Path, target: Path, out_dir: Path | None) -> Options:
@@ -86,7 +122,7 @@ def _options(a: argparse.Namespace, source: Path, target: Path, out_dir: Path | 
 
 def _run(opts: Options, confirm) -> int:
     try:
-        run_job(opts, confirm_overwrite=confirm)
+        run_job(opts, confirm_overwrite=confirm, emit=ConsoleProgress())
         return 0
     except (JobError, AlignError, ToolError) as e:
         print(f"\nBŁĄD: {e}", file=sys.stderr)
@@ -110,7 +146,7 @@ def _run_batch(csv_path: Path, opts: Options, confirm) -> int:
             else:
                 print(f"Gotowe wyniki ({len(existing)}) zostaną pominięte"
                       + (" (-y nadpisuje)." if confirm is None else "."))
-        items = run_batch(rows, opts)
+        items = run_batch(rows, opts, emit=ConsoleProgress())
     except (JobError, ToolError) as e:
         print(f"\nBŁĄD: {e}", file=sys.stderr)
         return 1
