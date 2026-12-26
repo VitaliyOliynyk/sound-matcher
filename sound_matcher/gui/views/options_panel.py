@@ -39,7 +39,6 @@ class OptionsPanel(QFrame):
     def __init__(self, options: Options):
         super().__init__()
         self.setObjectName("sidebar")
-        self.setFixedWidth(318)
         self._options = options
         self._loading = False
 
@@ -95,6 +94,9 @@ class OptionsPanel(QFrame):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scroll)
+        self.ensurePolished()                   # czcionka i marginesy ze stylu, od których zależy szerokość treści
+        around = scroll.verticalScrollBar().sizeHint().width() + 2 * scroll.frameWidth()
+        self.setFixedWidth(max(318, body.minimumSizeHint().width() + around))
 
         self.set_options(options)
         for w in (self.out_dir, self.ffmpeg_dir):

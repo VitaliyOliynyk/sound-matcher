@@ -1,0 +1,64 @@
+SOUND MATCHER
+
+Program bierze ścieżkę dźwiękową z jednego pliku (np. polską wersję 720p),
+dopasowuje ją do obrazu z drugiego (np. wydania 4K) i zapisuje nowy plik MKV.
+Pliki wejściowe nie są zmieniane.
+
+
+INSTALACJA: WINDOWS
+
+1. Rozpakuj całe archiwum ZIP do wybranego katalogu, np. na Pulpit.
+   Nie uruchamiaj programu z wnętrza archiwum.
+2. Zainstaluj ffmpeg. Otwórz program Terminal albo PowerShell i wklej:
+
+       winget install --id Gyan.FFmpeg -e
+
+   Jeśli masz już ffmpeg w jakimś katalogu, pomiń ten krok. Program przy
+   pierwszym uruchomieniu zapyta, gdzie on jest.
+3. Uruchom „Sound Matcher.exe” dwuklikiem.
+
+   Windows może pokazać niebieskie okno „System Windows ochronił ten komputer”,
+   bo program nie ma podpisu cyfrowego. Kliknij „Więcej informacji”,
+   a potem „Uruchom mimo to”.
+
+
+INSTALACJA: LINUX
+
+1. Rozpakuj archiwum i wejdź do katalogu:
+
+       tar xzf sound-matcher-*-linux-x64.tar.gz
+       cd sound-matcher-*/
+
+2. Zainstaluj ffmpeg, np. w Ubuntu i Debianie:
+
+       sudo apt install ffmpeg
+
+3. Uruchom program:
+
+       ./sound-matcher-gui
+
+
+UŻYCIE
+
+1. Przeciągnij do okna dwa pliki naraz: ten, z którego bierzesz dźwięk,
+   i ten z obrazem. Większy plik program uzna za obraz; strzałkami między
+   polami można je zamienić.
+2. Kliknij „Dodaj parę”. Tak samo dodasz kolejne pary.
+3. Kliknij „Start”. Film zajmuje zwykle kilka minut.
+4. Wynik trafia do katalogu „out” obok pliku z obrazem. Inny katalog wybierzesz
+   w panelu po prawej stronie.
+
+Na osi czasu widać, które fragmenty dźwięku trafiły w które miejsce obrazu.
+Pary oznaczone „Do sprawdzenia” warto obejrzeć w miejscach ze znakiem
+ostrzeżenia. „Tylko analiza” pokazuje dopasowanie bez zapisywania pliku.
+
+
+USUWANIE
+
+Skasuj katalog z programem. Ustawienia są w osobnym katalogu:
+   Windows:  %APPDATA%\sound-matcher
+   Linux:    ~/.config/sound-matcher
+
+
+Program używa bibliotek Qt i PySide6 na licencji LGPL v3 (https://www.qt.io),
+NumPy i SciPy (BSD) oraz Pythona (PSF).

@@ -20,9 +20,11 @@ FILES = [
     ("pyproject.toml", "lf"),
     ("uv.lock", "lf"),
     ("sound-matcher.bat", "crlf"),
+    ("sound-matcher-gui.bat", "crlf"),
     ("sound-matcher", "lf"),
+    ("sound-matcher-gui", "lf"),
 ]
-EXECUTABLE = {"sound-matcher"}
+EXECUTABLE = {"sound-matcher", "sound-matcher-gui"}
 
 
 def version() -> str:
@@ -30,7 +32,7 @@ def version() -> str:
 
 
 def dist_files() -> list[tuple[str, str]]:
-    package = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / PACKAGE).glob("*.py"))
+    package = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / PACKAGE).rglob("*.py"))
     return FILES + [(p, "lf") for p in package]
 
 

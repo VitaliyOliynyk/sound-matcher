@@ -8,15 +8,40 @@ z obrazem. Wynikiem jest plik MKV:
 - dopasowana ścieżka staje się **audio #1** i ścieżką domyślną;
 - pozostałe ścieżki audio, napisy, rozdziały i okładka zostają, przesunięte o jedno miejsce dalej.
 
-Działa na Windows i Linuksie. Obsługuje MKV, MP4, AVI i wszystko inne, co czyta ffmpeg, w tym dźwięk
+Ma okno i wersję konsolową; obie robią to samo. Działa na Windows i Linuksie. Obsługuje MKV, MP4, AVI i wszystko inne, co czyta ffmpeg, w tym dźwięk
 wielokanałowy (5.1, 7.1).
+
+## Szybki start: program z oknem, bez Pythona
+
+Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.0-windows-x64.zip`
+(Linux: `sound-matcher-0.3.0-linux-x64.tar.gz`). Python i uv nie są potrzebne.
+
+1. **Rozpakuj całe archiwum** do wybranego katalogu, np. na Pulpit.
+2. **Zainstaluj ffmpeg**, jeśli go nie masz. W programie Terminal albo PowerShell:
+
+   ```
+   winget install --id Gyan.FFmpeg -e
+   ```
+
+   W Ubuntu i Debianie: `sudo apt install ffmpeg`. Jeśli ffmpeg leży w zwykłym katalogu, program
+   przy pierwszym uruchomieniu pozwoli ten katalog wskazać.
+3. **Uruchom `Sound Matcher.exe`** (Linux: `./sound-matcher-gui`). Windows może pokazać okno „System Windows
+   ochronił ten komputer”, bo program nie ma podpisu cyfrowego: „Więcej informacji”, potem „Uruchom mimo to”.
+4. **Przeciągnij do okna dwa pliki**, kliknij „Dodaj parę”, a potem „Start”. Wynik trafia do katalogu `out`
+   obok pliku z obrazem.
+
+Ta sama instrukcja jest w paczce jako `INSTRUKCJA.txt`. Jak zbudować paczkę: [krok 2](#2-paczki-w-dist-opcjonalnie).
+Paczka dla Linuksa działa w systemach z glibc 2.35 lub nowszym (Ubuntu 22.04, Debian 12).
+
+Dalsza część dotyczy uruchamiania z kodu.
 
 ## Wymagania
 
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), menedżer projektów Pythona. Python
-  (3.11 lub nowszy) i biblioteki (`numpy`, `scipy`) uv pobiera sam, w wersjach zapisanych w `uv.lock`.
+  (3.11 lub nowszy) i biblioteki (`numpy`, `scipy`, dla okna `PySide6`) uv pobiera sam, w wersjach
+  zapisanych w `uv.lock`.
 - ffmpeg i ffprobe. Program szuka ich w tej kolejności:
-  1. opcja `--ffmpeg-dir`;
+  1. opcja `--ffmpeg-dir` (w oknie: pole „Katalog z ffmpeg”);
   2. zmienna środowiskowa `SOUND_MATCHER_FFMPEG`;
   3. `c:\soft-bez-instalacji\ffmpeg-full\bin`;
   4. `PATH`.
@@ -38,21 +63,44 @@ cd sound-matcher
 albo z paczki `sound-matcher-0.3.0.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
 `sound-matcher-0.3.0`.
 
-W tym katalogu program działa od razu, przez launcher:
+W tym katalogu program działa od razu. Okno:
+
+```
+.\sound-matcher-gui.bat
+```
+
+Konsola:
 
 ```
 .\sound-matcher.bat --version
 ```
 
-Na Linuksie: `./sound-matcher --version`. Przy pierwszym uruchomieniu uv tworzy obok `.venv`
-i instaluje wszystko, czego program potrzebuje. Kolejne uruchomienia startują od razu.
+Na Linuksie: `./sound-matcher-gui` i `./sound-matcher --version`. Przy pierwszym uruchomieniu uv tworzy obok
+`.venv` i instaluje wszystko, czego program potrzebuje (z oknem ok. 150 MB pobierania). Kolejne
+uruchomienia startują od razu. Na Windows okno można też otwierać dwuklikiem na `sound-matcher-gui.bat`.
 
-To wystarczy, żeby korzystać z programu (dalej: [Użycie](#użycie)). Kroki 2 i 3 są opcjonalne.
+To wystarczy, żeby korzystać z programu (dalej: [Okno](#okno) i [Konsola](#konsola)). Kroki 2 i 3 są opcjonalne.
 
-### 2. Paczki dystrybucyjne w `dist/` (opcjonalnie)
+### 2. Paczki w `dist/` (opcjonalnie)
 
 Katalogu `dist/` nie ma w repozytorium. Paczki buduje się w katalogu repozytorium (w paczce ZIP nie ma
-skryptu `build_dist.py`):
+skryptów `build_*.py`).
+
+**Gotowy program dla użytkownika bez Pythona** (PyInstaller):
+
+```
+uv run --extra gui --group gui-dev build_app.py
+```
+
+Na Windows powstaje `sound-matcher-0.3.0-windows-x64.zip` z katalogiem, w którym są `Sound Matcher.exe` (okno),
+`sound-matcher.exe` (konsola), biblioteki i `INSTRUKCJA.txt`. ffmpeg nie wchodzi do paczki.
+Paczka zawsze jest dla systemu, na którym działa skrypt. Paczkę dla Linuksa buduje też Docker, także na Windows:
+
+```
+docker build --target app --output dist .
+```
+
+**Kod do uruchamiania przez uv:**
 
 ```
 uv run build_dist.py
@@ -61,16 +109,15 @@ uv run build_dist.py
 Skrypt tworzy w `dist/` dwa pliki i na końcu wypisuje polecenie instalacji z kroku 3:
 
 - **`sound-matcher-0.3.0.zip`**: katalog `sound-matcher-0.3.0/` z tym, co potrzebne do uruchomienia:
-  kod (`sound_matcher/`), launchery `sound-matcher.bat` i `sound-matcher`, `pyproject.toml`, `uv.lock`
-  i ten README. Bez testów i plików deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`, LF dla
-  reszty), a skrypt dla Linuksa ma w archiwum prawo do wykonywania. Tę paczkę przekazuje się komuś,
-  kto nie klonuje repozytorium.
+  kod (`sound_matcher/`), launchery okna i konsoli, `pyproject.toml`, `uv.lock` i ten README. Bez testów i plików deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`, LF dla
+  reszty), a skrypty dla Linuksa mają w archiwum prawo do wykonywania. Tę paczkę przekazuje się komuś,
+  kto ma uv, ale nie klonuje repozytorium.
 - **`sound_matcher-0.3.0-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
 
 0.3.0 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
 mają niezacommitowane zmiany, skrypt to zaznacza.
 
-### 3. Polecenie `sound-matcher` w całym systemie (opcjonalnie)
+### 3. Polecenia w całym systemie (opcjonalnie)
 
 Z pliku wheel z kroku 2:
 
@@ -84,6 +131,12 @@ albo bez budowania paczek, w katalogu z kodem (repozytorium albo rozpakowany ZIP
 uv tool install .
 ```
 
+Razem z oknem (dodatkowe polecenie `sound-matcher-gui`):
+
+```
+uv tool install --force ".[gui]"
+```
+
 Potem `sound-matcher` działa z dowolnego katalogu:
 
 ```
@@ -93,7 +146,26 @@ sound-matcher --version
 Jeśli system nie znajduje polecenia, `uv tool update-shell` dopisuje katalog narzędzi uv do `PATH`.
 Potem trzeba otworzyć nowe okno terminala.
 
-## Użycie
+## Okno
+
+1. **Dodaj parę.** Przeciągnij do okna dwa pliki naraz albo kliknij „Dodaj parę”. Większy plik jest uznawany
+   za obraz; można je zamienić. W tym samym oknie wybiera się ścieżkę audio i nazwę wyniku. Kilka par naraz
+   dodaje lista CSV (przycisk albo przeciągnięcie), taka sama jak w [trybie wsadowym](#tryb-wsadowy-lista-csv).
+2. **Ustaw opcje** w panelu po prawej, jeśli domyślne nie pasują. Dotyczą wszystkich par i są pamiętane.
+   Katalog wynikowy to domyślnie `out` obok pliku z obrazem.
+3. **Start** uruchamia po kolei pary, które nie mają jeszcze wyniku. „Tylko analiza” pokazuje dopasowanie
+   bez zapisywania pliku. Menu pod prawym przyciskiem myszy uruchamia same zaznaczone pary, dwuklik edytuje parę.
+4. **Przerwij** kończy bieżącą parę i usuwa niedokończony plik. Pozostałe pary czekają na następny „Start”.
+
+Pod listą są szczegóły zaznaczonej pary. **Oś czasu** pokazuje dwa paski: obraz i użyty dźwięk, połączone tak,
+jak zostały dopasowane. Szare fragmenty to luki (zostaje w nich oryginalny dźwięk), kreskowane mają niską pewność,
+a czerwona linia oznacza rozjazd powyżej 40 ms zmierzony w gotowym pliku. Kółko myszy przybliża, przeciąganie
+przesuwa, kliknięcie zaznacza fragment w tabeli. Zakładka „Dziennik” ma pełny raport, taki jak w konsoli.
+
+Jeśli wynik już istnieje, program pyta raz przed startem, czy go nadpisać, czy pominąć.
+Pary „Do sprawdzenia” znaczą to samo co w [podsumowaniu listy](#tryb-wsadowy-lista-csv).
+
+## Konsola
 
 Składnia:
 
@@ -187,6 +259,28 @@ in\Serial S01E01 PL.mp4;in\Serial.S01E01.2160p.mkv
 | `--no-verify` | pomiń końcową weryfikację synchronizacji |
 | `-y, --overwrite` | nadpisz istniejący plik wynikowy (lista CSV: bez `-y` gotowe wyniki są pomijane) |
 | `--ffmpeg-dir` | katalog z ffmpeg i ffprobe |
+| `--events json` | zdarzenia w JSON zamiast raportu ([opis](#dane-dla-innych-programów---events-json)) |
+
+### Dane dla innych programów (`--events json`)
+
+Z tym przełącznikiem program zamiast raportu wypisuje na stdout zdarzenia, po jednym obiekcie JSON w linii.
+Z tego samego trybu korzysta okno. Działa dla jednej pary, nie dla listy CSV.
+
+```
+.\sound-matcher.bat "in\Film PL.720p.mkv" "in\Film.2160p.DV.mkv" --events json
+```
+
+| `event` | Kiedy | Pola |
+|---|---|---|
+| `hello` | zawsze pierwsza linia | `protocol` (wersja protokołu, teraz 1), `version` |
+| `progress` | w trakcie | `stage`: `probe`, `decode_source`, `decode_target`, `scan`, `match`, `mux`, `verify`; `fraction` od 0 do 1 albo `null` |
+| `log` | w trakcie | `text`: linia raportu |
+| `analysis` | po dopasowaniu | `speed`, `ref_track`, `reliable_ratio`, czasy trwania i `pieces`: odcinki z czasem w obrazie i w źródle |
+| `verified` | po pomiarze wyniku | `median_ms`, `p95_ms`, `drifts`: odcinki z rozjazdem powyżej 40 ms |
+| `finished`, `failed`, `cancelled` | zawsze ostatnia linia | `mode` (`shortcut`, `copy`, `encode`, `analysis`) i `output`; `message`; brak |
+
+Linia `cancel` na stdin przerywa pracę i usuwa niedokończony plik. Tak samo działa zamknięcie potoku stdin,
+czyli zniknięcie programu, który uruchomił zadanie. Kody wyjścia są takie jak zwykle (0, 1, 130).
 
 ## Tryby zapisu
 
@@ -236,12 +330,28 @@ Polecenia uruchamia się w katalogu repozytorium:
 
 | Polecenie | Co robi |
 |---|---|
-| `uv sync` | tworzy `.venv` z programem (tryb edytowalny), bibliotekami i narzędziami testowymi |
-| `uv run sound-matcher …` | uruchamia program z kodu w repozytorium |
-| `uv run pytest` | uruchamia testy |
-| `uv run build_dist.py` | buduje paczki w `dist/` (opis: [Instalacja](#instalacja), krok 2) |
+| `uv sync --extra gui --group gui-dev` | tworzy `.venv` z programem (tryb edytowalny), bibliotekami, oknem i narzędziami testowymi |
+| `uv sync` | to samo bez okna; usuwa z `.venv` PySide6, a testy okna są wtedy pomijane |
+| `uv run --no-sync sound-matcher-gui` | uruchamia okno z kodu w repozytorium (konsola: `sound-matcher …`) |
+| `uv run --no-sync pytest` | uruchamia testy; same testy okna: `pytest tests/gui` |
+| `uv run build_dist.py`, `build_app.py` | budują paczki w `dist/` (opis: [Instalacja](#instalacja), krok 2) |
 | `uv version --bump minor` | podnosi wersję w `pyproject.toml` (`patch`, `minor`, `major`); potem trzeba poprawić numer wersji w README (pilnuje tego test) |
 | `uv lock --upgrade` | aktualizuje wersje bibliotek w `uv.lock` |
+
+### Budowa kodu
+
+Zależności idą w jedną stronę: `gui` → `protocol` → `events` ← rdzeń. Rdzeń nie zna okna, Qt ani JSON.
+
+- `events.py`: zdarzenia zadania. `run_job(opts, log, emit)` zgłasza je funkcji `emit`, a kto słucha
+  (konsola, proces roboczy, test), decyduje wywołujący. Słuchacz przerywa zadanie wyjątkiem `JobCancelled`.
+- `worker.py`, `protocol.py`: tryb `--events json`, czyli zdarzenia zapisane jako linie JSON.
+- `gui/worker_client.py`: jeden proces roboczy jako obiekt Qt z sygnałami. `gui/job_queue.py` uruchamia pary po
+  kolei, `gui/controller.py` łączy listę, kolejkę i ustawienia, a `gui/views/` tylko pokazuje ich stan.
+
+Okno uruchamia konsolę jako osobny proces na każdą parę. Dzięki temu obliczenia go nie blokują, a błąd albo
+przerwanie jednej pary nie wpływa na resztę.
+
+### Testy
 
 Testy generują sygnały i pliki testowe same (MKV, MP4, AVI, stereo i 5.1), więc nie potrzebują
 żadnych materiałów z zewnątrz.
@@ -250,7 +360,9 @@ Testy generują sygnały i pliki testowe same (MKV, MP4, AVI, stereo i 5.1), wi�
 
 ```
 docker build -t sound-matcher .
-docker run --rm sound-matcher                                    # testy
+docker run --rm sound-matcher                                    # testy (bez okna)
+docker build -t sound-matcher-gui --target gui .
+docker run --rm sound-matcher-gui                                # testy okna, bez ekranu
 docker run --rm -it -v "$PWD/in:/data/in" -v "$PWD/out:/data/out" -w /data sound-matcher \
     sound-matcher-run "in/zrodlo.mp4" "in/obraz.mkv" out
 ```

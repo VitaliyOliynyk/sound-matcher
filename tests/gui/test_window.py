@@ -3,16 +3,18 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QWheelEvent
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
+from PySide6.QtGui import QFont, QWheelEvent
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QScrollArea
 from synth import dialog, make_media, music, write_wav
 
 from sound_matcher.events import Analysis, DriftSpan, Finished, PieceInfo, Verified
 from sound_matcher.gui import texts
 from sound_matcher.gui.controller import Controller
 from sound_matcher.gui.job import Job, State
+from sound_matcher.gui.settings import DEFAULTS
 from sound_matcher.gui.style import theme
 from sound_matcher.gui.views.main_window import MainWindow
+from sound_matcher.gui.views.options_panel import OptionsPanel
 from sound_matcher.gui.views.pair_dialog import PairDialog, guess_roles
 from sound_matcher.gui.views.timeline import LANE, LINK, TOP, Timeline
 from sound_matcher.gui.views.widgets import IconLabel
@@ -97,6 +99,22 @@ def test_icons_follow_the_theme(qtbot, qapp, window):
     before = picture.pixmap().toImage()
     theme.apply(qapp, not dark)
     assert picture.pixmap().toImage() != before
+
+
+def test_options_fit_the_panel(qtbot, qapp):
+    """Szerokość tekstu zależy od czcionki systemu; panel ma ją dostać w całości."""
+    old = qapp.font()
+    wide = QFont(old)
+    wide.setStretch(150)
+    qapp.setFont(wide)
+    try:
+        panel = OptionsPanel(DEFAULTS)
+        qtbot.addWidget(panel)
+        panel.show()
+        scroll = panel.findChild(QScrollArea)
+        assert scroll.viewport().width() >= scroll.widget().minimumSizeHint().width()
+    finally:
+        qapp.setFont(old)
 
 
 @pytest.mark.parametrize("answer, closed", [("Pracuj dalej", False), ("Przerwij i zamknij", True)])
