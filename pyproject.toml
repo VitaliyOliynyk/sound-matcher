@@ -40,4 +40,3 @@ module-root = ""
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
-qt_api = "pyside6"

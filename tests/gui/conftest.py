@@ -1,19 +1,11 @@
-"""Testy okna. Bez dodatku „gui” (PySide6, pytest-qt) są pomijane."""
+"""Testy okna. Bez PySide6 i pytest-qt są pomijane, więc ten plik importuje Qt dopiero w fixture’ach."""
 import os
 import sys
 from pathlib import Path
 
 import pytest
 
-pytest.importorskip("PySide6")
-pytest.importorskip("pytestqt")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-from PySide6.QtCore import QSettings  # noqa: E402
-
-from sound_matcher.gui.controller import Controller  # noqa: E402
-from sound_matcher.gui.job_queue import JobQueue  # noqa: E402
-from sound_matcher.gui.settings import Settings  # noqa: E402
 
 FAKE_WORKER = Path(__file__).with_name("fake_worker.py")
 
@@ -35,7 +27,10 @@ class FakeDialogs:
 
 
 @pytest.fixture
-def settings(tmp_path) -> Settings:
+def settings(tmp_path):
+    from PySide6.QtCore import QSettings
+
+    from sound_matcher.gui.settings import Settings
     return Settings(QSettings(str(tmp_path / "ustawienia.ini"), QSettings.Format.IniFormat))
 
 
@@ -45,8 +40,9 @@ def dialogs() -> FakeDialogs:
 
 
 @pytest.fixture
-def queue(qtbot) -> JobQueue:
+def queue(qtbot):
     """Kolejka z udawanym procesem: scenariusz to początek nazwy pliku źródłowego."""
+    from sound_matcher.gui.job_queue import JobQueue
     q = JobQueue(command=lambda o: [sys.executable, str(FAKE_WORKER), o.source.stem.split("-")[0], str(o.target),
                                     str(int(o.overwrite)), str(int(o.analyze_only))])
     yield q
@@ -56,5 +52,6 @@ def queue(qtbot) -> JobQueue:
 
 
 @pytest.fixture
-def controller(settings, dialogs, queue) -> Controller:
+def controller(settings, dialogs, queue):
+    from sound_matcher.gui.controller import Controller
     return Controller(settings, dialogs, queue)

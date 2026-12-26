@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("PySide6", reason="testy okna wymagają dodatku gui")
+pytest.importorskip("pytestqt", reason="testy okna wymagają grupy gui-dev")
+
 from sound_matcher import cli
 from sound_matcher.gui import worker_client
 from sound_matcher.gui.job import Job, State

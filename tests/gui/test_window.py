@@ -2,6 +2,10 @@
 from pathlib import Path
 
 import pytest
+
+pytest.importorskip("PySide6", reason="testy okna wymagają dodatku gui")
+pytest.importorskip("pytestqt", reason="testy okna wymagają grupy gui-dev")
+
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QFont, QWheelEvent
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QScrollArea
