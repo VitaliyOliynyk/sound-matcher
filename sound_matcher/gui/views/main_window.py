@@ -190,7 +190,9 @@ class MainWindow(QMainWindow):
     def _refresh(self) -> None:
         c = self.controller
         jobs, running = c.model.jobs, c.queue.running
-        ready = c.has_ffmpeg()
+        ffmpeg = c.ffmpeg_folder()
+        ready = ffmpeg is not None
+        self.panel.show_ffmpeg(ffmpeg)
         self.banner.setVisible(not ready)
         self.pages.setCurrentIndex(1 if jobs else 0)
         self.cancel_button.setVisible(running)
@@ -260,7 +262,7 @@ class MainWindow(QMainWindow):
         jobs = [j for j in self.table.selected_jobs() if not j.active]
         if not jobs:
             return
-        idle = not self.controller.queue.running and self.controller.has_ffmpeg()
+        idle = not self.controller.queue.running and self.controller.ffmpeg_folder() is not None
         output = jobs[0].result.output if len(jobs) == 1 and jobs[0].result else None
         menu = QMenu(self)
         for text, enabled, action in (
@@ -287,7 +289,7 @@ class MainWindow(QMainWindow):
         if not path:
             return
         self.panel.ffmpeg_dir.set_path(Path(path))
-        if not self.controller.has_ffmpeg():
+        if self.controller.ffmpeg_folder() is None:
             self.error("W tym katalogu nie ma ffmpeg",
                        f"{path}\n\nWskaż katalog, w którym leżą oba programy: ffmpeg i ffprobe.")
 

@@ -19,13 +19,13 @@ from build_dist import ROOT, version
 BUILD = ROOT / "build"                  # zostaje na dysku: pamięć podręczna PyInstallera skraca następne budowy
 WINDOWS = sys.platform == "win32"
 MANUAL = "INSTRUKCJA.txt"
-PROGRAMS = ("Sound Matcher.exe", "sound-matcher.exe") if WINDOWS else ("sound-matcher-gui", "sound-matcher")
+PROGRAMS = {"sound-matcher-gui": "Sound Matcher", "sound-matcher": "Sound Matcher (wiersz poleceń)"}  # nazwa: opis
 
 VERSION_INFO = """VSVersionInfo(
   ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}),
   kids=[
     StringFileInfo([StringTable('041504B0', [
-      StringStruct('FileDescription', 'Sound Matcher'), StringStruct('ProductName', 'Sound Matcher'),
+      StringStruct('FileDescription', '{title}'), StringStruct('ProductName', 'Sound Matcher'),
       StringStruct('FileVersion', '{text}'), StringStruct('ProductVersion', '{text}')])]),
     VarFileInfo([VarStruct('Translation', [0x0415, 1200])])])
 """
@@ -59,7 +59,9 @@ def freeze() -> Path:
     if WINDOWS:
         write_icon(BUILD / "icon.ico")
         numbers = tuple(int(n) for n in version().split(".")) + (0,)
-        (BUILD / "version.txt").write_text(VERSION_INFO.format(numbers=numbers, text=version()), encoding="utf-8")
+        for name, title in PROGRAMS.items():
+            info = VERSION_INFO.format(numbers=numbers, text=version(), title=title)
+            (BUILD / f"{name}.txt").write_text(info, encoding="utf-8")
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN", "--distpath", str(BUILD),
                     "--workpath", str(BUILD / "work"), str(ROOT / "desktop" / "sound-matcher.spec")], check=True)
     app = BUILD / "app"
@@ -70,7 +72,7 @@ def freeze() -> Path:
 
 def check(app: Path) -> None:
     """Program z paczki ma się uruchamiać i znać swoją wersję."""
-    p = subprocess.run([str(app / PROGRAMS[1]), "--version"], capture_output=True, encoding="utf-8", errors="replace")
+    p = subprocess.run([str(app / "sound-matcher"), "--version"], capture_output=True, encoding="utf-8", errors="replace")
     if p.returncode or version() not in p.stdout:
         raise SystemExit(f"Program z paczki nie działa (kod {p.returncode}):\n{p.stdout}{p.stderr}")
 

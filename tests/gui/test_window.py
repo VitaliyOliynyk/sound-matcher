@@ -53,7 +53,7 @@ def show(qtbot, w: MainWindow) -> MainWindow:
 
 @pytest.fixture
 def window(qtbot, settings, dialogs, queue, themed, monkeypatch):
-    monkeypatch.setattr(Controller, "has_ffmpeg", lambda self: True)
+    monkeypatch.setattr(Controller, "ffmpeg_folder", lambda self: Path("/auto/bin"))
     w = MainWindow(settings, Controller(settings, dialogs, queue))
     w.errors = []
     monkeypatch.setattr(w, "error", lambda title, text: w.errors.append(f"{title}: {text}"))
@@ -167,11 +167,22 @@ def test_closing_during_work_asks_first(qtbot, window, tmp_path, monkeypatch, an
 
 
 def test_missing_ffmpeg_blocks_start(qtbot, settings, dialogs, queue, monkeypatch, tmp_path):
-    monkeypatch.setattr(Controller, "has_ffmpeg", lambda self: False)
+    monkeypatch.setattr(Controller, "ffmpeg_folder", lambda self: None)
     w = MainWindow(settings, Controller(settings, dialogs, queue))
     show(qtbot, w)
     w.controller.add(Job(tmp_path / "ok-0.mp4", tmp_path / "o.mkv"))
     assert w.banner.isVisible() and not w.start_button.isEnabled()
+    assert "Nie znaleziono" in w.panel.ffmpeg_used.toolTip()
+
+
+def test_panel_shows_ffmpeg_in_use(window):
+    used = window.panel.ffmpeg_used.toolTip
+    auto = str(Path("/auto/bin"))
+    assert used() == auto and window.panel.ffmpeg_dir.path() is None
+    window.panel.ffmpeg_dir.set_path(Path("/zły/katalog"))
+    assert used() == f"Tu go nie ma. Używany: {auto}"
+    window.panel.ffmpeg_dir.set_path(Path("/auto/bin"))
+    assert used() == ""
 
 
 # ---------------------------------------------------------------- oś czasu

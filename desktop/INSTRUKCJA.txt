@@ -15,7 +15,9 @@ INSTALACJA: WINDOWS
 
    Jeśli masz już ffmpeg w jakimś katalogu, pomiń ten krok. Program przy
    pierwszym uruchomieniu zapyta, gdzie on jest.
-3. Uruchom „Sound Matcher.exe” dwuklikiem.
+3. Uruchom „sound-matcher-gui.exe” dwuklikiem.
+   Drugi program, „sound-matcher.exe”, to wersja do wiersza poleceń. Okno
+   korzysta z niego podczas pracy, więc nie usuwaj go.
 
    Windows może pokazać niebieskie okno „System Windows ochronił ten komputer”,
    bo program nie ma podpisu cyfrowego. Kliknij „Więcej informacji”,

@@ -41,12 +41,12 @@ class Controller(QObject):
         self.settings.save_options(options)
         self.options_changed.emit()
 
-    def has_ffmpeg(self) -> bool:
+    def ffmpeg_folder(self) -> Path | None:
+        """Katalog, z którego program weźmie ffmpeg (nie zawsze ten z opcji); None, gdy go nie ma."""
         try:
-            find_tools(self.options.ffmpeg_dir)
-            return True
+            return Path(find_tools(self.options.ffmpeg_dir).ffmpeg).parent
         except ToolError:
-            return False
+            return None
 
     def add(self, *jobs: Job) -> None:
         self.model.add(list(jobs))

@@ -4,9 +4,7 @@ from pathlib import Path
 
 HERE = Path(SPECPATH)
 WINDOWS = sys.platform == "win32"
-WINDOW_NAME = "Sound Matcher" if WINDOWS else "sound-matcher-gui"
 ICON = Path(DISTPATH) / "icon.ico"
-VERSION = Path(DISTPATH) / "version.txt"
 
 # Program liczy tylko scipy.fft (ta potrzebuje jeszcze linalg i special); reszta SciPy to ok. 1/3 paczki
 NOT_NEEDED = ["tkinter", "pytest", "PIL", "IPython", "matplotlib"] + [f"scipy.{m}" for m in (
@@ -35,11 +33,11 @@ def analyse(script: str, excludes=()) -> Analysis:
 
 def program(a: Analysis, name: str, console: bool) -> EXE:
     return EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name=name, console=console, upx=False,
-               icon=str(ICON) if WINDOWS else None, version=str(VERSION) if WINDOWS else None)
+               icon=str(ICON) if WINDOWS else None, version=str(Path(DISTPATH) / f"{name}.txt") if WINDOWS else None)
 
 
 window = analyse("window.py")
 console = analyse("console.py", ["PySide6", "shiboken6"])
-COLLECT(program(window, WINDOW_NAME, console=False), window.binaries, window.datas,
+COLLECT(program(window, "sound-matcher-gui", console=False), window.binaries, window.datas,
         program(console, "sound-matcher", console=True), console.binaries, console.datas,
         name="app", upx=False)

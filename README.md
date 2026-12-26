@@ -25,7 +25,7 @@ Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.0-windows-x6
 
    W Ubuntu i Debianie: `sudo apt install ffmpeg`. Jeśli ffmpeg leży w zwykłym katalogu, program
    przy pierwszym uruchomieniu pozwoli ten katalog wskazać.
-3. **Uruchom `Sound Matcher.exe`** (Linux: `./sound-matcher-gui`). Windows może pokazać okno „System Windows
+3. **Uruchom `sound-matcher-gui.exe`** (Linux: `./sound-matcher-gui`). Windows może pokazać okno „System Windows
    ochronił ten komputer”, bo program nie ma podpisu cyfrowego: „Więcej informacji”, potem „Uruchom mimo to”.
 4. **Przeciągnij do okna dwa pliki**, kliknij „Dodaj parę”, a potem „Start”. Wynik trafia do katalogu `out`
    obok pliku z obrazem.
@@ -92,7 +92,7 @@ skryptów `build_*.py`).
 uv run --extra gui --group gui-dev build_app.py
 ```
 
-Na Windows powstaje `sound-matcher-0.3.0-windows-x64.zip` z katalogiem, w którym są `Sound Matcher.exe` (okno),
+Na Windows powstaje `sound-matcher-0.3.0-windows-x64.zip` z katalogiem, w którym są `sound-matcher-gui.exe` (okno),
 `sound-matcher.exe` (konsola), biblioteki i `INSTRUKCJA.txt`. ffmpeg nie wchodzi do paczki.
 Paczka zawsze jest dla systemu, na którym działa skrypt. Paczkę dla Linuksa buduje też Docker, także na Windows:
 

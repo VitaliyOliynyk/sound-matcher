@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 from PySide6.QtCore import QLocale, Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLineEdit, QScrollArea,
@@ -9,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QHB
 
 from ...pipeline import Options
 from ..settings import DEFAULTS
-from .widgets import PathField, button, label
+from .widgets import ElidedLabel, PathField, button, label
 
 CODEC_TEXT = {"auto": "Jak w źródle (zalecane)", "aac": "AAC", "ac3": "AC3", "eac3": "E-AC3", "flac": "FLAC (bezstratny)"}
 GAP_TEXT = {"original": "Oryginalnym dźwiękiem", "silence": "Ciszą"}
@@ -56,7 +57,8 @@ class OptionsPanel(QFrame):
         self.verify = QCheckBox("Zmierz synchronizację wyniku")
         self.tolerance = _spin(60, 0.1, 1)
         self.max_shift = _spin(3600, 10, 0)
-        self.ffmpeg_dir = PathField("Katalog z ffmpeg", directory=True, placeholder="wyszukaj automatycznie")
+        self.ffmpeg_dir = PathField("Katalog z ffmpeg", directory=True)
+        self.ffmpeg_used = ElidedLabel("caption")
 
         body = QWidget()
         self._column = QVBoxLayout(body)
@@ -78,6 +80,7 @@ class OptionsPanel(QFrame):
         self._field("Największa zmiana przesunięcia", self.max_shift)
         self._section("Program")
         self._field("Katalog z ffmpeg", self.ffmpeg_dir)
+        self._column.addWidget(self.ffmpeg_used)
         self._column.addSpacing(10)
         reset = button("Przywróć domyślne", role="quiet")
         reset.clicked.connect(self._reset)
@@ -143,6 +146,18 @@ class OptionsPanel(QFrame):
         self.ffmpeg_dir.set_path(o.ffmpeg_dir)
         self._loading = False
         self._sync_enabled()
+
+    def show_ffmpeg(self, folder: Path | None) -> None:
+        """Pokazuje ffmpeg, którego program naprawdę użyje: sam go wyszukuje, gdy pole jest puste albo błędne."""
+        chosen = self.ffmpeg_dir.path()
+        self.ffmpeg_dir.edit.setPlaceholderText("znaleziony automatycznie" if folder else "wskaż katalog")
+        if folder is None:
+            text = "Nie znaleziono ffmpeg i ffprobe"
+        elif chosen is None:
+            text = str(folder)
+        else:
+            text = "" if chosen == folder else f"Tu go nie ma. Używany: {folder}"
+        self.ffmpeg_used.set_text(text)
 
     def options(self) -> Options:
         ffmpeg = self.ffmpeg_dir.path()
