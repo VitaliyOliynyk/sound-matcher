@@ -10,8 +10,18 @@ mod service;
 mod settings;
 mod worker;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager, Window, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
+
+/// Pyta widok o zgodę tylko w trakcie zadania. Bezczynne okno zamyka się samo, nawet gdy strona przestała działać.
+fn ask_before_closing(window: &Window, event: &WindowEvent) {
+    if let WindowEvent::CloseRequested { api, .. } = event
+        && window.state::<worker::Jobs>().busy()
+    {
+        api.prevent_close();
+        let _ = window.emit("close-requested", ());
+    }
+}
 
 fn main() {
     // widoczność ustala widok, gdy ma już co pokazać
@@ -30,6 +40,7 @@ fn main() {
             app.manage(settings::Settings::new(&app.path().app_config_dir()?));
             Ok(())
         })
+        .on_window_event(ask_before_closing)
         .invoke_handler(tauri::generate_handler![
             commands::ask,
             commands::start_job,

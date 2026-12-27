@@ -20,8 +20,13 @@
   let text = $derived(value);
 
   $effect(() => {
-    if (document.activeElement !== input) input.scrollLeft = text ? input.scrollWidth : 0;     // widać nazwę pliku
+    if (text) showEnd(input);
   });
+
+  /** Długa ścieżka pokazuje nazwę pliku, a nie literę dysku, dopóki nikt w niej nie pisze. */
+  function showEnd(field: HTMLInputElement): void {
+    if (document.activeElement !== field) field.scrollLeft = field.scrollWidth;
+  }
 
   function set(next: string): void {
     text = next;
@@ -47,7 +52,8 @@
 <div class="path" {@attach droppable}>
   <div class="box">
     <input class={["control", { filled: text }]} type="text" spellcheck="false" autocomplete="off" aria-label={title} {placeholder}
-      bind:this={input} value={text} oninput={(e) => set(e.currentTarget.value)} />
+      bind:this={input} value={text} oninput={(e) => set(e.currentTarget.value)}
+      onblur={({ currentTarget: field }) => requestAnimationFrame(() => showEnd(field))} />
     {#if text}
       <div class="clear"><Button text="Wyczyść" icon="close" compact onclick={() => (set(""), input.focus())} /></div>
     {/if}

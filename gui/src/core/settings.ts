@@ -12,6 +12,8 @@ export class Settings {
   #options: Options = DEFAULTS;
   #lastDir = "";
   #split: number | null = null;
+  #changed = false;
+  #saving = false;
 
   constructor(private readonly store: Store) {}
 
@@ -28,7 +30,7 @@ export class Settings {
 
   set options(options: Options) {
     this.#options = options;
-    this.#save();
+    void this.#save();
   }
 
   /** Katalog, od którego zaczyna się wybór następnego pliku. */
@@ -38,7 +40,7 @@ export class Settings {
 
   set lastDir(path: string) {
     this.#lastDir = path;
-    this.#save();
+    void this.#save();
   }
 
   /** Jaka część wysokości przypada liście par; null = układ domyślny. */
@@ -48,12 +50,24 @@ export class Settings {
 
   set split(value: number | null) {
     this.#split = value;
-    this.#save();
+    void this.#save();
   }
 
-  #save(): void {
+  /** Jeden zapis naraz, zawsze najnowszego stanu: starszy nie może skończyć się po nowszym. */
+  async #save(): Promise<void> {
+    this.#changed = true;
+    if (this.#saving) return;
+    this.#saving = true;
+    while (this.#changed) {
+      this.#changed = false;
+      await this.store.save(this.#saved()).catch(() => {});     // brak zapisu nie może przerwać pracy
+    }
+    this.#saving = false;
+  }
+
+  #saved(): Saved {
     const saved: Saved = { options: toSaved(this.#options), lastDir: this.#lastDir };
     if (this.#split !== null) saved.split = this.#split;
-    this.store.save(saved).catch(() => {});             // brak zapisu ustawień nie może przerwać pracy
+    return saved;
   }
 }

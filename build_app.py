@@ -1,13 +1,14 @@
 """Paczka dla użytkownika, który nie ma Pythona ani uv: katalog z programem okienkowym i konsolowym.
 
-Uruchomienie:  uv run --extra gui --group gui-dev build_app.py
-Powstaje paczka dla systemu, na którym działa skrypt (Linux: README, „Docker”).
+Uruchomienie:  uv run --group app build_app.py
+Część konsolową pakuje PyInstaller, a okno (Tauri) kompiluje Docker. Powstaje paczka dla systemu, na którym
+działa skrypt; paczkę dla Linuksa robi też sam Docker (README, „Paczki w dist/”).
 """
 from __future__ import annotations
 
-import os
+import argparse
 import platform
-import struct
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -18,56 +19,37 @@ from build_dist import ROOT, version
 
 BUILD = ROOT / "build"                  # zostaje na dysku: pamięć podręczna PyInstallera skraca następne budowy
 WINDOWS = sys.platform == "win32"
+EXE = ".exe" if WINDOWS else ""
 MANUAL = "INSTRUKCJA.txt"
-PROGRAMS = {"sound-matcher-gui": "Sound Matcher", "sound-matcher": "Sound Matcher (wiersz poleceń)"}  # nazwa: opis
 
 VERSION_INFO = """VSVersionInfo(
   ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}),
   kids=[
     StringFileInfo([StringTable('041504B0', [
-      StringStruct('FileDescription', '{title}'), StringStruct('ProductName', 'Sound Matcher'),
+      StringStruct('FileDescription', 'Sound Matcher (wiersz poleceń)'), StringStruct('ProductName', 'Sound Matcher'),
       StringStruct('FileVersion', '{text}'), StringStruct('ProductVersion', '{text}')])]),
     VarFileInfo([VarStruct('Translation', [0x0415, 1200])])])
 """
 
 
-def write_icon(path: Path) -> None:
-    """Plik ICO z obrazkami PNG, narysowany z tego samego SVG co ikona okna."""
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QBuffer, QIODevice
-    from PySide6.QtGui import QGuiApplication
-
-    from sound_matcher.gui.style.icons import app_pixmap
-    app = QGuiApplication.instance() or QGuiApplication([])
-    images = []
-    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
-        buffer = QBuffer()
-        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        app_pixmap(size).save(buffer, "PNG")
-        images.append((size, bytes(buffer.data())))
-    del app
-    entries, offset = b"", 6 + 16 * len(images)
-    for size, data in images:
-        entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset)
-        offset += len(data)
-    path.write_bytes(struct.pack("<HHH", 0, 1, len(images)) + entries + b"".join(d for _, d in images))
+def build_window() -> Path:
+    """Program okna. Kompiluje go Docker, więc na komputerze nie trzeba Rust, Node ani Visual Studio."""
+    if not shutil.which("docker"):
+        raise SystemExit("Okno kompiluje Docker, a nie ma go w PATH: https://docs.docker.com/get-started/get-docker/")
+    target = "window-windows" if WINDOWS else "window-linux"
+    subprocess.run(["docker", "build", "--target", target, "--output", str(BUILD / "window"), str(ROOT)], check=True)
+    return BUILD / "window" / f"sound-matcher-gui{EXE}"
 
 
 def freeze() -> Path:
-    """Katalog z gotowym programem."""
+    """Katalog z gotowym programem konsolowym."""
     BUILD.mkdir(exist_ok=True)
     if WINDOWS:
-        write_icon(BUILD / "icon.ico")
         numbers = tuple(int(n) for n in version().split(".")) + (0,)
-        for name, title in PROGRAMS.items():
-            info = VERSION_INFO.format(numbers=numbers, text=version(), title=title)
-            (BUILD / f"{name}.txt").write_text(info, encoding="utf-8")
+        (BUILD / "version.txt").write_text(VERSION_INFO.format(numbers=numbers, text=version()), encoding="utf-8")
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN", "--distpath", str(BUILD),
                     "--workpath", str(BUILD / "work"), str(ROOT / "desktop" / "sound-matcher.spec")], check=True)
-    app = BUILD / "app"
-    manual = (ROOT / "desktop" / MANUAL).read_text(encoding="utf-8")
-    (app / MANUAL).write_text(manual, encoding="utf-8-sig", newline="\r\n" if WINDOWS else "\n")
-    return app
+    return BUILD / "app"
 
 
 def check(app: Path) -> None:
@@ -78,8 +60,8 @@ def check(app: Path) -> None:
 
 
 def pack(app: Path, out_dir: Path) -> Path:
-    """dist/sound-matcher-<wersja>-<system>.zip albo .tar.gz z jednym katalogiem w środku."""
-    top = f"sound-matcher-{version()}"
+    """dist/sound-matcher-<wersja>-tauri-<system>.zip albo .tar.gz z jednym katalogiem w środku."""
+    top = f"sound-matcher-{version()}-tauri"
     out_dir.mkdir(parents=True, exist_ok=True)
     machine = {"amd64": "x64", "x86_64": "x64"}.get(platform.machine().lower(), platform.machine().lower())
     path = out_dir / f"{top}-{'windows' if WINDOWS else 'linux'}-{machine}{'.zip' if WINDOWS else '.tar.gz'}"
@@ -98,8 +80,14 @@ def pack(app: Path, out_dir: Path) -> Path:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(description="Paczka z programem dla użytkownika bez Pythona")
+    ap.add_argument("--window", type=Path, metavar="PLIK", help="gotowy program okna (bez tego skompiluje go Docker)")
+    window = ap.parse_args().window or build_window()
     app = freeze()
     check(app)
+    shutil.copy2(window, app / f"sound-matcher-gui{EXE}")
+    manual = (ROOT / "desktop" / MANUAL).read_text(encoding="utf-8")
+    (app / MANUAL).write_text(manual, encoding="utf-8-sig", newline="\r\n" if WINDOWS else "\n")
     size = sum(p.stat().st_size for p in app.rglob("*") if p.is_file() and not p.is_symlink())
     path = pack(app, ROOT / "dist")
     print(f"{path.relative_to(ROOT)}  ({path.stat().st_size / 2**20:.0f} MB, po rozpakowaniu {size / 2**20:.0f} MB)")

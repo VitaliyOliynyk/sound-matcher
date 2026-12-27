@@ -1,14 +1,15 @@
 @echo off
-rem Okno programu. Przy pierwszym starcie uv pobiera Pythona i biblioteki (wersje z uv.lock), razem z Qt.
-where uv >nul 2>nul
-if errorlevel 1 (
-  echo Brak programu uv. Instalacja: https://docs.astral.sh/uv/getting-started/installation/ 1>&2
+rem Okno uruchamiane z kodu: program okna z katalogu build, konsola z .venv (wersje bibliotek z uv.lock).
+set "WINDOW=%~dp0build\window\sound-matcher-gui.exe"
+if not exist "%WINDOW%" (
+  echo Program okna nie jest jeszcze zbudowany. Polecenie ^(potrzebny Docker^): uv run --group app build_app.py 1>&2
   pause
   exit /b 1
 )
-uv sync --project "%~dp0." --inexact --extra gui --no-dev --frozen
+uv sync --project "%~dp0." --inexact --no-dev --frozen
 if errorlevel 1 (
   pause
   exit /b 1
 )
-start "" "%~dp0.venv\Scripts\sound-matcher-gui.exe" %*
+set "SOUND_MATCHER_CONSOLE=%~dp0.venv\Scripts\sound-matcher.exe"
+start "" "%WINDOW%"

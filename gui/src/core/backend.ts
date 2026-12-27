@@ -92,7 +92,7 @@ export interface Shell {
   close(): Promise<void>;
   /** Mruga na pasku zadań, gdy okno jest w tle. */
   attention(): Promise<void>;
-  /** `handler` zwraca true, gdy okno może się zamknąć. */
+  /** Zamykanie w trakcie zadania: `handler` zwraca true, gdy okno może się zamknąć. */
   onClose(handler: () => boolean): void;
   onDrop(handler: (drop: DropTarget) => void): void;
   onFocus(handler: () => void): void;

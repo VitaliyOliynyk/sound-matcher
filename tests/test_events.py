@@ -1,7 +1,5 @@
 """Zdarzenia zadania, protokół JSON i konsolowy słuchacz postępu."""
 import json
-import subprocess
-import sys
 
 import pytest
 
@@ -59,10 +57,3 @@ def test_console_log_does_not_stick_to_progress(capsys):
     console.log("wiersz")
     console.log("następny")
     assert capsys.readouterr().out == "\r  skan:  50%\r" + " " * 12 + "\rwiersz\nnastępny\n"
-
-
-def test_console_does_not_load_gui():
-    """Zależności idą tylko od GUI do rdzenia: konsola działa bez Qt."""
-    code = ("import sys, sound_matcher.cli; "
-            "bad = [m for m in sys.modules if m.startswith(('PySide6', 'sound_matcher.gui'))]; sys.exit(str(bad) if bad else 0)")
-    assert subprocess.run([sys.executable, "-c", code], stdin=subprocess.DEVNULL).returncode == 0

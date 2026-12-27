@@ -8,3 +8,5 @@ build/
 .pytest_cache/
 gui/node_modules/
 gui/src-tauri/target/
+gui/dist/
+gui/src-tauri/gen/

@@ -67,6 +67,11 @@ impl Jobs {
         Ok(pid)
     }
 
+    /// Czy jakieś zadanie jeszcze pracuje.
+    pub fn busy(&self) -> bool {
+        !self.running.lock().unwrap().is_empty()
+    }
+
     /// Prosi zadanie o przerwanie; proces, który nie słucha, zostanie zamknięty siłą.
     pub fn cancel(&self, id: u32) {
         let Some(job) = self.running.lock().unwrap().get(&id).cloned() else { return };
@@ -130,7 +135,7 @@ mod tests {
             line("zażółć ze spacją"), line("dwa"), line("ogon"),
             Message::Exit { code: Some(7), stderr: "kłopot\n".into() },
         ]);
-        assert!(jobs.running.lock().unwrap().is_empty());
+        assert!(!jobs.busy());
     }
 
     #[test]
@@ -151,6 +156,7 @@ mod tests {
         let jobs = jobs(r#"echo gotowy; read line; echo "$line"; exit 130"#, LONG);
         let (id, rx) = start(&jobs, &[]);
         assert_eq!(rx.recv().unwrap(), Message::Line("gotowy".into()));
+        assert!(jobs.busy());
         jobs.cancel(id);
         assert_eq!(rx.recv().unwrap(), Message::Line("cancel".into()));
         assert!(matches!(rx.recv().unwrap(), Message::Exit { code: Some(130), .. }));

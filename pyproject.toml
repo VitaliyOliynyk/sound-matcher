@@ -9,24 +9,15 @@ dependencies = [
     "scipy>=1.11",
 ]
 
-[project.optional-dependencies]
-gui = [
-    "pyside6-essentials>=6.8",
-]
-
 [project.scripts]
 sound-matcher = "sound_matcher.cli:main"
-
-[project.gui-scripts]
-sound-matcher-gui = "sound_matcher.gui.__main__:main"
 
 [dependency-groups]
 dev = [
     "pytest>=8",
 ]
-# testy okna i paczka z programem; osobno, żeby praca nad samą konsolą nie wymagała Qt
-gui-dev = [
-    "pytest-qt>=4.4",
+# paczka z programem dla użytkownika bez Pythona (build_app.py)
+app = [
     "pyinstaller>=6.11",
 ]
 

@@ -1,9 +1,11 @@
 #!/bin/sh
-# Okno programu. Przy pierwszym starcie uv pobiera Pythona i biblioteki (wersje z uv.lock), razem z Qt.
+# Okno uruchamiane z kodu: program okna z katalogu build, konsola z .venv (wersje bibliotek z uv.lock).
 SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 DIR="$(cd "$(dirname "$SELF")" && pwd)"
-if ! command -v uv >/dev/null 2>&1; then
-    echo "Brak programu uv. Instalacja: https://docs.astral.sh/uv/getting-started/installation/" >&2
+if [ ! -x "$DIR/build/window/sound-matcher-gui" ]; then
+    echo "Program okna nie jest jeszcze zbudowany. Polecenie (potrzebny Docker): uv run --group app build_app.py" >&2
     exit 1
 fi
-exec uv run --project "$DIR" --extra gui --no-dev --frozen sound-matcher-gui "$@"
+uv sync --project "$DIR" --inexact --no-dev --frozen || exit 1
+export SOUND_MATCHER_CONSOLE="$DIR/.venv/bin/sound-matcher"
+exec "$DIR/build/window/sound-matcher-gui"

@@ -11,7 +11,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex: przewijanie z klawiatury -->
 <pre class="selectable" tabindex="0" aria-label="Dziennik" bind:this={box}
-  onscroll={() => (pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 30)}>{lines.join("\n")}</pre>
+  onscroll={({ currentTarget: log }) => (pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 30)}>{lines.join("\n")}</pre>
 
 <style>
   pre {

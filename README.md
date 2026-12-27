@@ -8,13 +8,13 @@ z obrazem. Wynikiem jest plik MKV:
 - dopasowana ścieżka staje się **audio #1** i ścieżką domyślną;
 - pozostałe ścieżki audio, napisy, rozdziały i okładka zostają, przesunięte o jedno miejsce dalej.
 
-Ma okno i wersję konsolową; obie robią to samo. Działa na Windows i Linuksie. Obsługuje MKV, MP4, AVI i wszystko inne, co czyta ffmpeg, w tym dźwięk
-wielokanałowy (5.1, 7.1).
+Ma okno i wersję konsolową; obie robią to samo. Działa na Windows i Linuksie. Obsługuje MKV, MP4, AVI
+i wszystko inne, co czyta ffmpeg, w tym dźwięk wielokanałowy (5.1, 7.1).
 
 ## Szybki start: program z oknem, bez Pythona
 
-Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.0-windows-x64.zip`
-(Linux: `sound-matcher-0.3.0-linux-x64.tar.gz`). Python i uv nie są potrzebne.
+Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.0-tauri-windows-x64.zip`
+(Linux: `sound-matcher-0.3.0-tauri-linux-x64.tar.gz`). Python i uv nie są potrzebne.
 
 1. **Rozpakuj całe archiwum** do wybranego katalogu, np. na Pulpit.
 2. **Zainstaluj ffmpeg**, jeśli go nie masz. W programie Terminal albo PowerShell:
@@ -23,29 +23,32 @@ Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.0-windows-x6
    winget install --id Gyan.FFmpeg -e
    ```
 
-   W Ubuntu i Debianie: `sudo apt install ffmpeg`. Jeśli ffmpeg leży w zwykłym katalogu, program
-   przy pierwszym uruchomieniu pozwoli ten katalog wskazać.
+   W Ubuntu i Debianie razem z biblioteką okna: `sudo apt install ffmpeg libwebkit2gtk-4.1-0`.
+   Jeśli ffmpeg leży w zwykłym katalogu, program przy pierwszym uruchomieniu pozwoli ten katalog wskazać.
 3. **Uruchom `sound-matcher-gui.exe`** (Linux: `./sound-matcher-gui`). Windows może pokazać okno „System Windows
    ochronił ten komputer”, bo program nie ma podpisu cyfrowego: „Więcej informacji”, potem „Uruchom mimo to”.
 4. **Przeciągnij do okna dwa pliki**, kliknij „Dodaj parę”, a potem „Start”. Wynik trafia do katalogu `out`
    obok pliku z obrazem.
 
 Ta sama instrukcja jest w paczce jako `INSTRUKCJA.txt`. Jak zbudować paczkę: [krok 2](#2-paczki-w-dist-opcjonalnie).
-Paczka dla Linuksa działa w systemach z glibc 2.35 lub nowszym (Ubuntu 22.04, Debian 12).
+
+Okno rysuje przeglądarka wbudowana w system. Na Windows to WebView2: ma go Windows 11 i aktualny Windows 10
+(gdyby go brakowało, [instaluje się osobno](https://developer.microsoft.com/microsoft-edge/webview2)). Paczka dla Linuksa
+działa od Ubuntu 22.04 i Debiana 12 (glibc 2.35, WebKitGTK 4.1).
 
 Dalsza część dotyczy uruchamiania z kodu.
 
 ## Wymagania
 
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), menedżer projektów Pythona. Python
-  (3.11 lub nowszy) i biblioteki (`numpy`, `scipy`, dla okna `PySide6`) uv pobiera sam, w wersjach
-  zapisanych w `uv.lock`.
+  (3.11 lub nowszy) i biblioteki (`numpy`, `scipy`) uv pobiera sam, w wersjach zapisanych w `uv.lock`.
 - ffmpeg i ffprobe. Program szuka ich w tej kolejności:
   1. opcja `--ffmpeg-dir` (w oknie: pole „Katalog z ffmpeg”);
   2. zmienna środowiskowa `SOUND_MATCHER_FFMPEG`;
   3. `c:\soft-bez-instalacji\ffmpeg-full\bin`;
   4. `PATH`.
 - git, jeśli program pobierasz z repozytorium.
+- [Docker](https://docs.docker.com/get-started/get-docker/), tylko do zbudowania okna.
 
 ## Instalacja
 
@@ -63,44 +66,49 @@ cd sound-matcher
 albo z paczki `sound-matcher-0.3.0.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
 `sound-matcher-0.3.0`.
 
-W tym katalogu program działa od razu. Okno:
-
-```
-.\sound-matcher-gui.bat
-```
-
-Konsola:
+W tym katalogu konsola działa od razu:
 
 ```
 .\sound-matcher.bat --version
 ```
 
-Na Linuksie: `./sound-matcher-gui` i `./sound-matcher --version`. Przy pierwszym uruchomieniu uv tworzy obok
-`.venv` i instaluje wszystko, czego program potrzebuje (z oknem ok. 150 MB pobierania). Kolejne
-uruchomienia startują od razu. Na Windows okno można też otwierać dwuklikiem na `sound-matcher-gui.bat`.
+Na Linuksie: `./sound-matcher --version`. Przy pierwszym uruchomieniu uv tworzy obok `.venv` i instaluje
+wszystko, czego program potrzebuje. Kolejne uruchomienia startują od razu.
 
-To wystarczy, żeby korzystać z programu (dalej: [Okno](#okno) i [Konsola](#konsola)). Kroki 2 i 3 są opcjonalne.
+To wystarczy, żeby korzystać z [konsoli](#konsola). [Okno](#okno) trzeba najpierw zbudować (krok 2).
 
 ### 2. Paczki w `dist/` (opcjonalnie)
 
 Katalogu `dist/` nie ma w repozytorium. Paczki buduje się w katalogu repozytorium (w paczce ZIP nie ma
-skryptów `build_*.py`).
+skryptów `build_*.py` ani kodu okna).
 
-**Gotowy program dla użytkownika bez Pythona** (PyInstaller):
+**Gotowy program dla użytkownika bez Pythona** (potrzebny uruchomiony Docker):
 
 ```
-uv run --extra gui --group gui-dev build_app.py
+uv run --group app build_app.py
 ```
 
-Na Windows powstaje `sound-matcher-0.3.0-windows-x64.zip` z katalogiem, w którym są `sound-matcher-gui.exe` (okno),
+Na Windows powstaje `sound-matcher-0.3.0-tauri-windows-x64.zip` z katalogiem, w którym są `sound-matcher-gui.exe` (okno),
 `sound-matcher.exe` (konsola), biblioteki i `INSTRUKCJA.txt`. ffmpeg nie wchodzi do paczki.
-Paczka zawsze jest dla systemu, na którym działa skrypt. Paczkę dla Linuksa buduje też Docker, także na Windows:
+Okno kompiluje Docker, więc Rust, Node ani Visual Studio nie są potrzebne. Pierwsza budowa pobiera od Microsoftu
+biblioteki Windows SDK (jej uruchomienie oznacza zgodę na [ich licencję](https://go.microsoft.com/fwlink/?LinkId=2086102))
+i trwa kilkanaście minut; następne ok. minuty.
+
+Po tej budowie okno działa też wprost z kodu, z bieżącą wersją konsoli:
+
+```
+.\sound-matcher-gui.bat
+```
+
+Na Linuksie: `./sound-matcher-gui`.
+
+Skrypt robi paczkę dla systemu, na którym działa. Paczkę dla Linuksa buduje też sam Docker, także na Windows:
 
 ```
 docker build --target app --output dist .
 ```
 
-**Kod do uruchamiania przez uv:**
+**Konsola do uruchamiania przez uv:**
 
 ```
 uv run build_dist.py
@@ -109,15 +117,15 @@ uv run build_dist.py
 Skrypt tworzy w `dist/` dwa pliki i na końcu wypisuje polecenie instalacji z kroku 3:
 
 - **`sound-matcher-0.3.0.zip`**: katalog `sound-matcher-0.3.0/` z tym, co potrzebne do uruchomienia:
-  kod (`sound_matcher/`), launchery okna i konsoli, `pyproject.toml`, `uv.lock` i ten README. Bez testów i plików deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`, LF dla
-  reszty), a skrypty dla Linuksa mają w archiwum prawo do wykonywania. Tę paczkę przekazuje się komuś,
-  kto ma uv, ale nie klonuje repozytorium.
+  kod konsoli (`sound_matcher/`), jej launchery, `pyproject.toml`, `uv.lock` i ten README. Bez okna, testów i plików
+  deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`, LF dla reszty), a skrypty dla Linuksa mają
+  w archiwum prawo do wykonywania. Tę paczkę przekazuje się komuś, kto ma uv, ale nie klonuje repozytorium.
 - **`sound_matcher-0.3.0-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
 
 0.3.0 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
 mają niezacommitowane zmiany, skrypt to zaznacza.
 
-### 3. Polecenia w całym systemie (opcjonalnie)
+### 3. Polecenie w całym systemie (opcjonalnie)
 
 Z pliku wheel z kroku 2:
 
@@ -129,12 +137,6 @@ albo bez budowania paczek, w katalogu z kodem (repozytorium albo rozpakowany ZIP
 
 ```
 uv tool install .
-```
-
-Razem z oknem (dodatkowe polecenie `sound-matcher-gui`):
-
-```
-uv tool install --force ".[gui]"
 ```
 
 Potem `sound-matcher` działa z dowolnego katalogu:
@@ -260,6 +262,7 @@ in\Serial S01E01 PL.mp4;in\Serial.S01E01.2160p.mkv
 | `-y, --overwrite` | nadpisz istniejący plik wynikowy (lista CSV: bez `-y` gotowe wyniki są pomijane) |
 | `--ffmpeg-dir` | katalog z ffmpeg i ffprobe |
 | `--events json` | zdarzenia w JSON zamiast raportu ([opis](#dane-dla-innych-programów---events-json)) |
+| `--serve json` | odpowiedzi na pytania innego programu ([opis](#pytania-innych-programów---serve-json)) |
 
 ### Dane dla innych programów (`--events json`)
 
@@ -281,6 +284,21 @@ Z tego samego trybu korzysta okno. Działa dla jednej pary, nie dla listy CSV.
 
 Linia `cancel` na stdin przerywa pracę i usuwa niedokończony plik. Tak samo działa zamknięcie potoku stdin,
 czyli zniknięcie programu, który uruchomił zadanie. Kody wyjścia są takie jak zwykle (0, 1, 130).
+
+### Pytania innych programów (`--serve json`)
+
+W tym trybie konsola jest stałym procesem, który odpowiada na pytania z stdin. Okno dowiaduje się od niego,
+co jest w pliku i jakich argumentów użyć, więc nie powtarza reguł programu u siebie. Jedna linia to jedno pytanie
+`{"id": 1, "method": "probe", "params": {"path": "…"}}` i jedna odpowiedź: `{"id": 1, "result": …}` albo
+`{"id": 1, "error": "…"}`. Odpowiedzi mogą przyjść w innej kolejności. Koniec stdin kończy program.
+
+| `method` | Parametry | Odpowiedź |
+|---|---|---|
+| `hello` | brak | `version`, opcje domyślne, kodeki, rozszerzenia plików, progi ostrzeżeń |
+| `tools` | `ffmpeg_dir` | katalog, z którego program weźmie ffmpeg, albo `null` |
+| `probe` | `path`, `ffmpeg_dir` | czas trwania, rozmiar, wideo, HDR i ścieżki audio pliku |
+| `read_csv` | `path` | lista par z pliku CSV |
+| `plan` | `pairs`, `options` | dla każdej pary ścieżka wyniku, czy już istnieje, i argumenty dla `--events json` |
 
 ## Tryby zapisu
 
@@ -330,23 +348,38 @@ Polecenia uruchamia się w katalogu repozytorium:
 
 | Polecenie | Co robi |
 |---|---|
-| `uv sync --extra gui --group gui-dev` | tworzy `.venv` z programem (tryb edytowalny), bibliotekami, oknem i narzędziami testowymi |
-| `uv sync` | to samo bez okna; usuwa z `.venv` PySide6, a testy okna są wtedy pomijane |
-| `uv run --no-sync sound-matcher-gui` | uruchamia okno z kodu w repozytorium (konsola: `sound-matcher …`) |
-| `uv run --no-sync pytest` | uruchamia testy; same testy okna: `pytest tests/gui` |
-| `uv run build_dist.py`, `build_app.py` | budują paczki w `dist/` (opis: [Instalacja](#instalacja), krok 2) |
-| `uv version --bump minor` | podnosi wersję w `pyproject.toml` (`patch`, `minor`, `major`); potem trzeba poprawić numer wersji w README (pilnuje tego test) |
+| `uv sync` | tworzy `.venv` z konsolą (tryb edytowalny), bibliotekami i narzędziami testowymi |
+| `uv run sound-matcher …` | uruchamia konsolę z kodu w repozytorium |
+| `uv run pytest` | uruchamia testy konsoli |
+| `docker build --target window-tests .` | testy okna: typy i testy widoku, `clippy` i testy programu w Rust |
+| `docker build --target app-tests .` | buduje paczkę dla Linuksa i sprawdza ją w prawdziwym oknie: pełny przebieg, przerwanie, ustawienia |
+| `uv run build_dist.py`, `uv run --group app build_app.py` | budują paczki w `dist/` (opis: [Instalacja](#instalacja), krok 2) |
+| `uv version --bump minor` | podnosi wersję w `pyproject.toml` (`patch`, `minor`, `major`); potem trzeba ją poprawić w README, `gui/package.json` i `gui/src-tauri/Cargo.toml` (pilnuje tego test) |
 | `uv lock --upgrade` | aktualizuje wersje bibliotek w `uv.lock` |
+
+Z Node (24 lub nowszy) nad widokiem okna pracuje się bez Dockera, w katalogu `gui/`: `npm ci`, potem `npm run dev`
+(podgląd w przeglądarce na danych przykładowych), `npm test` i `npm run check`.
 
 ### Budowa kodu
 
-Zależności idą w jedną stronę: `gui` → `protocol` → `events` ← rdzeń. Rdzeń nie zna okna, Qt ani JSON.
+Okno i konsola to osobne programy, które rozmawiają tylko liniami JSON. Rdzeń nie wie o oknie.
+
+```
+gui/src/ui  →  gui/src/core  →  port Backend  →  gui/src/backend  →  gui/src-tauri  →  sound-matcher
+ (Svelte)      (TypeScript)     (interfejs)      (Tauri, atrapa)       (Rust)         (--events, --serve)
+```
 
 - `events.py`: zdarzenia zadania. `run_job(opts, log, emit)` zgłasza je funkcji `emit`, a kto słucha
   (konsola, proces roboczy, test), decyduje wywołujący. Słuchacz przerywa zadanie wyjątkiem `JobCancelled`.
 - `worker.py`, `protocol.py`: tryb `--events json`, czyli zdarzenia zapisane jako linie JSON.
-- `gui/worker_client.py`: jeden proces roboczy jako obiekt Qt z sygnałami. `gui/job_queue.py` uruchamia pary po
-  kolei, `gui/controller.py` łączy listę, kolejkę i ustawienia, a `gui/views/` tylko pokazuje ich stan.
+- `service.py`: tryb `--serve json`, czyli pytania okna do rdzenia.
+- `gui/src/core/`: cała logika okna bez Svelte, Tauri i przeglądarki. `queue.ts` uruchamia pary po kolei,
+  `controller.ts` łączy listę, kolejkę i ustawienia, a `app.ts` to polecenia, które woła widok. O zmianach
+  powiadamia `observable.ts`.
+- `gui/src/core/backend.ts`: porty, czyli wszystko, czego okno potrzebuje od systemu. `gui/src/backend/tauri.ts` je
+  spełnia, a `fake.ts` zastępuje w testach i podglądzie.
+- `gui/src/ui/`: komponenty, które tylko pokazują stan.
+- `gui/src-tauri/`: procesy, okna wyboru plików i ustawienia. Nie zna reguł programu, tylko przekazuje linie.
 
 Okno uruchamia konsolę jako osobny proces na każdą parę. Dzięki temu obliczenia go nie blokują, a błąd albo
 przerwanie jednej pary nie wpływa na resztę.
@@ -354,15 +387,15 @@ przerwanie jednej pary nie wpływa na resztę.
 ### Testy
 
 Testy generują sygnały i pliki testowe same (MKV, MP4, AVI, stereo i 5.1), więc nie potrzebują
-żadnych materiałów z zewnątrz.
+żadnych materiałów z zewnątrz. Testy okna używają atrapy systemu (`gui/src/backend/fake.ts`), a testy programu
+w Rust udawanych procesów.
 
 ### Docker (Linux)
 
 ```
 docker build -t sound-matcher .
-docker run --rm sound-matcher                                    # testy (bez okna)
-docker build -t sound-matcher-gui --target gui .
-docker run --rm sound-matcher-gui                                # testy okna, bez ekranu
+docker run --rm sound-matcher                                    # testy konsoli
+docker build --target window-tests .                             # testy okna
 docker run --rm -it -v "$PWD/in:/data/in" -v "$PWD/out:/data/out" -w /data sound-matcher \
     sound-matcher-run "in/zrodlo.mp4" "in/obraz.mkv" out
 ```

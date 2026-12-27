@@ -10,7 +10,10 @@ import { addMedia, pairs, startApp, until } from "./helpers";
 
 let app: App;
 let backend: FakeBackend;
+let errors: string[];
+window.addEventListener("error", (event) => errors.push(event.message));
 beforeEach(async () => {
+  errors = [];
   ({ app, backend } = await startApp());
   render(Window, { app });
 });
@@ -61,7 +64,11 @@ test("szczegóły pokazują wynik i dziennik", async () => {
   await fireEvent.keyDown(screen.getByRole("application", { name: /Oś czasu/ }), { key: "ArrowRight" });
   expect(within(pieces).getAllByRole("row")[1]!.getAttribute("aria-selected")).toBe("true");
   await fireEvent.click(screen.getByRole("tab", { name: "Dziennik" }));
-  expect(screen.getByLabelText("Dziennik", { selector: "pre" }).textContent).toBe("„start” zażółć\ndruga linia");
+  const log = screen.getByLabelText("Dziennik", { selector: "pre" });
+  expect(log.textContent).toBe("„start” zażółć\ndruga linia");
+  await fireEvent.click(screen.getByRole("tab", { name: "Odcinki" }));
+  await fireEvent.scroll(log);                                    // spóźnione zdarzenie po zniknięciu dziennika
+  expect(errors).toEqual([]);
   await fireEvent.click(button("Odtwórz wynik"));
   expect(backend.opened).toEqual(["open /f/out/obraz 0.mkv"]);
 });
@@ -129,6 +136,16 @@ test("okno pary: odczyt plików, wybór ścieżki i zapis", async () => {
   expect(app.controller.list.jobs[0]).toMatchObject(
     { source: "/f/a.mp4", target: "/f/b.mkv", srcTrack: 0, refTrack: 1, name: "film" });
   await until(() => screen.queryByRole("dialog") === null);
+});
+
+test("pole ścieżki znosi zamknięcie okna pary w trakcie pisania", async () => {
+  app.openForm("/f/a.mp4");
+  await tick();
+  screen.getByLabelText("Źródło dźwięku").focus();
+  app.closeForm();
+  await tick();
+  await new Promise(requestAnimationFrame);
+  expect(errors).toEqual([]);
 });
 
 test("okno pary otwarte ponownie nie pamięta poprzednich plików", async () => {

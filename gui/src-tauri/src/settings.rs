@@ -8,7 +8,7 @@ use serde_json::Value;
 
 pub struct Settings {
     path: PathBuf,
-    /// Zapisy idą po kolei, żeby starszy nie wygrał z nowszym.
+    /// Zapisy nie wchodzą sobie w drogę (wspólny plik `.new`); kolejności pilnuje widok.
     writing: Mutex<()>,
 }
 

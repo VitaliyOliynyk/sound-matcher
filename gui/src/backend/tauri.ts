@@ -1,5 +1,6 @@
 /** Adapter: porty okna jako polecenia programu Tauri (`src-tauri/src/commands.rs`). */
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import type { Backend, FileFilter, ProcessExit } from "../core/backend";
@@ -54,9 +55,7 @@ export function tauriBackend(): Backend {
       show: () => window.show(),
       close: () => window.destroy(),
       attention: () => window.requestUserAttention(UserAttentionType.Informational),
-      onClose: (handler) => void window.onCloseRequested((event) => {
-        if (!handler()) event.preventDefault();
-      }),
+      onClose: (handler) => void listen("close-requested", () => handler() && void window.destroy()),
       onDrop: (handler) => void getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type !== "drop") return;
         const { x, y } = payload.position;              // piksele ekranu, a strona liczy w pikselach CSS

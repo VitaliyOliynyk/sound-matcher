@@ -23,6 +23,10 @@ INSTALACJA: WINDOWS
    bo program nie ma podpisu cyfrowego. Kliknij „Więcej informacji”,
    a potem „Uruchom mimo to”.
 
+   Okno używa składnika Microsoft Edge WebView2. Windows 11 i aktualny
+   Windows 10 już go mają. Gdyby go brakowało, pobierz „Evergreen
+   Bootstrapper” ze strony https://developer.microsoft.com/microsoft-edge/webview2
+
 
 INSTALACJA: LINUX
 
@@ -31,9 +35,10 @@ INSTALACJA: LINUX
        tar xzf sound-matcher-*-linux-x64.tar.gz
        cd sound-matcher-*/
 
-2. Zainstaluj ffmpeg, np. w Ubuntu i Debianie:
+2. Zainstaluj ffmpeg i bibliotekę okna, np. w Ubuntu (od 22.04)
+   i Debianie (od 12):
 
-       sudo apt install ffmpeg
+       sudo apt install ffmpeg libwebkit2gtk-4.1-0
 
 3. Uruchom program:
 
@@ -58,9 +63,9 @@ ostrzeżenia. „Tylko analiza” pokazuje dopasowanie bez zapisywania pliku.
 USUWANIE
 
 Skasuj katalog z programem. Ustawienia są w osobnym katalogu:
-   Windows:  %APPDATA%\sound-matcher
-   Linux:    ~/.config/sound-matcher
+   Windows:  %APPDATA%\sound-matcher  i  %LOCALAPPDATA%\sound-matcher
+   Linux:    ~/.config/sound-matcher  i  ~/.local/share/sound-matcher
 
 
-Program używa bibliotek Qt i PySide6 na licencji LGPL v3 (https://www.qt.io),
-NumPy i SciPy (BSD) oraz Pythona (PSF).
+Program używa bibliotek Tauri i Svelte (MIT), NumPy i SciPy (BSD)
+oraz Pythona (PSF).

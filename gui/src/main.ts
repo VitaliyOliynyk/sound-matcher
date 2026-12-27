@@ -11,8 +11,12 @@ async function connect(): Promise<Backend> {
 }
 
 const backend = await connect();
-const app = new App(backend);
-await app.start();
-if (import.meta.env.DEV) Object.assign(window, { app });      // podgląd stanów z konsoli przeglądarki
-mount(Window, { target: document.body, props: { app } });
+try {
+  const app = new App(backend);
+  await app.start();
+  mount(Window, { target: document.body, props: { app } });
+  if (import.meta.env.DEV) Object.assign(window, { app });      // podgląd stanów z konsoli przeglądarki
+} catch (error) {
+  document.body.textContent = `Okno nie może wystartować. ${String(error)}`;
+}
 await backend.shell.show();                             // okno jest ukryte, dopóki nie ma czego pokazać

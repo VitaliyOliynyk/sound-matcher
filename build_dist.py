@@ -20,11 +20,9 @@ FILES = [
     ("pyproject.toml", "lf"),
     ("uv.lock", "lf"),
     ("sound-matcher.bat", "crlf"),
-    ("sound-matcher-gui.bat", "crlf"),
     ("sound-matcher", "lf"),
-    ("sound-matcher-gui", "lf"),
 ]
-EXECUTABLE = {"sound-matcher", "sound-matcher-gui"}
+EXECUTABLE = {"sound-matcher"}
 
 
 def version() -> str:
