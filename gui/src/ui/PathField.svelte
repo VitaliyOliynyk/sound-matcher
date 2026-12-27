@@ -25,7 +25,9 @@
 
   /** Długa ścieżka pokazuje nazwę pliku, a nie literę dysku, dopóki nikt w niej nie pisze. */
   function showEnd(field: HTMLInputElement): void {
-    if (document.activeElement !== field) field.scrollLeft = field.scrollWidth;
+    requestAnimationFrame(() => {                       // okno pary musi być już widoczne
+      if (document.activeElement !== field) field.scrollLeft = field.scrollWidth;
+    });
   }
 
   function set(next: string): void {
@@ -53,7 +55,7 @@
   <div class="box">
     <input class={["control", { filled: text }]} type="text" spellcheck="false" autocomplete="off" aria-label={title} {placeholder}
       bind:this={input} value={text} oninput={(e) => set(e.currentTarget.value)}
-      onblur={({ currentTarget: field }) => requestAnimationFrame(() => showEnd(field))} />
+      onblur={(e) => showEnd(e.currentTarget)} />
     {#if text}
       <div class="clear"><Button text="Wyczyść" icon="close" compact onclick={() => (set(""), input.focus())} /></div>
     {/if}
