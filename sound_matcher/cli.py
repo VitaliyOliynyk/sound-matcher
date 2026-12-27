@@ -12,6 +12,7 @@ from .batch import exit_code, plan_outputs, plural, print_summary, read_csv, run
 from .events import Event, Progress, Stage
 from .pipeline import DEFAULT_OUT_DIR, MEDIA_EXT, JobError, Options, run_job
 from .render import CODECS
+from .service import serve
 from .tools import ToolError
 from .worker import run_events
 
@@ -56,6 +57,13 @@ class ConsoleReporter:
             self._width = 0
 
 
+class _Serve(argparse.Action):
+    """Osobny tryb pracy bez plików w argumentach, tak jak `--version`."""
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        parser.exit(serve(sys.stdin.buffer, sys.stdout))
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="sound-matcher",
@@ -94,6 +102,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--events", choices=["json"],
                     help="dla programów: przebieg zadania jako zdarzenia na stdout, jedna linia JSON na zdarzenie "
                          "(linia „cancel” na stdin przerywa; tylko pojedyncza para)")
+    ap.add_argument("--serve", choices=["json"], action=_Serve,
+                    help="dla programów: stały proces, który odpowiada na pytania z stdin, jedna linia JSON na pytanie "
+                         "(metadane plików, lista CSV, plan zadań); koniec stdin go kończy")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return ap
 

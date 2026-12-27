@@ -36,6 +36,11 @@ build/
 dist/
 *.egg-info/
 
+# Okno (Tauri)
+node_modules/
+target/
+/gui/src-tauri/gen/
+
 # Narzędzia testowe i analizy
 .pytest_cache/
 .coverage
