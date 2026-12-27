@@ -92,7 +92,8 @@ Na Windows powstaje `sound-matcher-0.3.0-tauri-windows-x64.zip` z katalogiem, w 
 `sound-matcher.exe` (konsola), biblioteki i `INSTRUKCJA.txt`. ffmpeg nie wchodzi do paczki.
 Okno kompiluje Docker, więc Rust, Node ani Visual Studio nie są potrzebne. Pierwsza budowa pobiera od Microsoftu
 biblioteki Windows SDK (jej uruchomienie oznacza zgodę na [ich licencję](https://go.microsoft.com/fwlink/?LinkId=2086102))
-i trwa kilkanaście minut; następne ok. minuty.
+i trwa kilkanaście minut; następne 1–3 minuty. Docker trzyma w tym celu kilka GB pamięci podręcznej
+(podgląd: `docker system df`, usunięcie całej, także innych projektów: `docker builder prune -a`).
 
 Po tej budowie okno działa też wprost z kodu, z bieżącą wersją konsoli:
 
