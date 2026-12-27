@@ -2,9 +2,15 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
-import type { Backend, ProcessExit } from "../core/backend";
+import type { Backend, FileFilter, ProcessExit } from "../core/backend";
+import { MEDIA } from "../core/options";
 
 type ProcessMessage = { line: string } | { exit: ProcessExit };
+
+const FILTERS: Record<FileFilter, { name: string; extensions: readonly string[] }> = {
+  media: { name: "Pliki wideo i audio", extensions: MEDIA },
+  csv: { name: "Lista par", extensions: ["csv"] },
+};
 
 const ask = <T>(method: string, params: Record<string, unknown>): Promise<T> => invoke("ask", { method, params });
 
@@ -33,7 +39,7 @@ export function tauriBackend(): Backend {
 
     files: {
       info: (paths) => invoke("path_info", { paths }),
-      pickFile: (title, start, filter) => invoke("pick_file", { title, start, filter }),
+      pickFile: (title, start, filter) => invoke("pick_file", { title, start, filter: FILTERS[filter] }),
       pickFolder: (title, start) => invoke("pick_folder", { title, start }),
       open: (path) => invoke("open_file", { path }),
       reveal: (path) => invoke("reveal_file", { path }),

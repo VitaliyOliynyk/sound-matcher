@@ -29,6 +29,8 @@ export interface Options {
 
 export const DEFAULTS: Readonly<Options> = constants.defaults;
 export const CODECS: readonly string[] = constants.codecs;
+/** Rozszerzenia plików wideo i audio, bez kropki. */
+export const MEDIA: readonly string[] = constants.media;
 export const LOW_CONFIDENCE = constants.low_confidence;
 export const REVIEW_MS = constants.review_ms;
 

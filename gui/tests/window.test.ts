@@ -40,6 +40,16 @@ test("przyciski idą za stanem listy", async () => {
   expect(rows()[0]!.textContent).toContain("Przerwane");
 });
 
+test("pusta lista podpowiada, od czego zacząć", async () => {
+  const main = within(screen.getByRole("main"));
+  await fireEvent.click(main.getByRole("button", { name: "Dodaj parę" }));
+  expect(app.form).toEqual({ job: null, source: "", target: "" });
+  app.closeForm();
+  app.controller.add(...pairs("ok"));
+  await tick();
+  expect(main.queryByText("Dodaj pierwszą parę plików")).toBeNull();
+});
+
 test("szczegóły pokazują wynik i dziennik", async () => {
   app.controller.add(...pairs("weak"));
   await fireEvent.click(button("Start"));

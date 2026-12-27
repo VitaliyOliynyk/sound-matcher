@@ -22,7 +22,7 @@ from typing import BinaryIO, TextIO
 from . import __version__
 from .argv import to_argv
 from .batch import REVIEW_MS, duplicate_paths, read_csv
-from .pipeline import LOW_CONFIDENCE, JobError, Options, part_path, resolve_output
+from .pipeline import LOW_CONFIDENCE, MEDIA_EXT, JobError, Options, part_path, resolve_output
 from .probe import probe
 from .render import CODECS
 from .tools import ToolError, find_tools
@@ -39,7 +39,7 @@ class RequestError(Exception):
 def _hello() -> dict:
     """Wartości, których program nadrzędny nie powinien powtarzać u siebie."""
     return {"version": __version__, "defaults": asdict(replace(Options(Path(), Path()), source=None, target=None)),
-            "codecs": list(CODECS), "low_confidence": LOW_CONFIDENCE, "review_ms": REVIEW_MS}
+            "codecs": list(CODECS), "media": sorted(e[1:] for e in MEDIA_EXT), "low_confidence": LOW_CONFIDENCE, "review_ms": REVIEW_MS}
 
 
 def _tools(ffmpeg_dir: str | None = None) -> str | None:

@@ -28,6 +28,30 @@
     "eac3",
     "flac"
   ],
+  "media": [
+    "aac",
+    "ac3",
+    "avi",
+    "dts",
+    "flac",
+    "flv",
+    "m2ts",
+    "m4a",
+    "m4v",
+    "mka",
+    "mkv",
+    "mov",
+    "mp3",
+    "mp4",
+    "mpeg",
+    "mpg",
+    "ogg",
+    "opus",
+    "ts",
+    "wav",
+    "webm",
+    "wmv"
+  ],
   "low_confidence": 0.25,
   "review_ms": 40.0
 }

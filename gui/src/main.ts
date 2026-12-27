@@ -10,8 +10,9 @@ async function connect(): Promise<Backend> {
   return (await import("./backend/tauri")).tauriBackend();
 }
 
-const app = new App(await connect());
+const backend = await connect();
+const app = new App(backend);
 await app.start();
 if (import.meta.env.DEV) Object.assign(window, { app });      // podgląd stanów z konsoli przeglądarki
 mount(Window, { target: document.body, props: { app } });
-await app.backend.shell.show();
+await backend.shell.show();                             // okno jest ukryte, dopóki nie ma czego pokazać
