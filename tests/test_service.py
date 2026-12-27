@@ -94,6 +94,14 @@ def test_read_csv(tmp_path):
     assert "nie-ma.mkv" in ask("read_csv", path=str(bad))["error"]
 
 
+def test_window_has_the_current_constants():
+    """Okno ma tę odpowiedź wbudowaną, żeby pokazać opcje bez czekania na konsolę."""
+    hello = ask("hello")["result"]
+    del hello["version"]
+    saved = Path(__file__).parents[1] / "gui" / "src" / "core" / "console.json"
+    assert json.loads(saved.read_text(encoding="utf-8")) == hello
+
+
 # ---------------------------------------------------------------- plan
 
 def test_plan_merges_shared_options_with_the_pair(tmp_path):
@@ -103,6 +111,12 @@ def test_plan_merges_shared_options_with_the_pair(tmp_path):
     assert (task["output"], task["part"], task["exists"]) == (str(out), str(out.with_name("nowa.part.mkv")), False)
     assert task["args"] == [*to_argv(Options(tmp_path / "a.mp4", tmp_path / "x.mkv", tmp_path / "wynik", "nowa",
                                              codec="flac", overwrite=True)), "--events", "json"]
+
+
+def test_home_folder_shortcut(tmp_path):
+    (task,) = plan({"source": "~/a.mp4", "target": tmp_path / "x.mkv"}, out_dir="~/wynik", ffmpeg_dir="~/ff")["result"]
+    assert task["output"] == str(Path.home() / "wynik" / "x.mkv")
+    assert {str(Path.home() / "a.mp4"), f"--ffmpeg-dir={Path.home() / 'ff'}"} <= set(task["args"])
 
 
 def test_plan_reports_existing_results(tmp_path):
@@ -115,7 +129,7 @@ def test_plan_reports_existing_results(tmp_path):
 
 def test_two_pairs_with_the_same_output(tmp_path):
     pairs = [{"source": tmp_path / f"{n}.mp4", "target": tmp_path / "x.mkv"} for n in "ab"]
-    assert plan(*pairs)["error"] == f"• a.mp4 i b.mp4 → {tmp_path / 'out' / 'x.mkv'}"
+    assert f"• a.mp4 i b.mp4 → {tmp_path / 'out' / 'x.mkv'}" in plan(*pairs)["error"]
     assert len(plan(*pairs, analyze_only=True)["result"]) == 2         # sama analiza nic nie zapisuje
 
 

@@ -45,18 +45,18 @@ def _hello() -> dict:
 def _tools(ffmpeg_dir: str | None = None) -> str | None:
     """Katalog, z którego program weźmie ffmpeg (nie zawsze ten podany); None, gdy go nie ma."""
     try:
-        return str(Path(find_tools(ffmpeg_dir).ffmpeg).parent)
+        return str(Path(find_tools(_expand(ffmpeg_dir)).ffmpeg).parent)
     except ToolError:
         return None
 
 
 def _probe(path: str, ffmpeg_dir: str | None = None) -> dict:
     try:
-        tools = find_tools(ffmpeg_dir)
+        tools = find_tools(_expand(ffmpeg_dir))
     except ToolError:
         raise RequestError("Nie znaleziono ffprobe. Wskaż katalog ffmpeg w opcjach programu.") from None
     try:
-        info = probe(tools, Path(path))
+        info = probe(tools, Path(path).expanduser())
     except ToolError:
         raise RequestError("To nie jest plik, który umie odczytać ffmpeg.") from None
     except ValueError:
@@ -77,16 +77,22 @@ def _plan(pairs: list[dict], options: dict) -> list[dict]:
     outs = [resolve_output(o) for o in jobs]
     analysis = [o.analyze_only for o in jobs]
     if not all(analysis) and (dup := duplicate_paths(outs)):
-        raise RequestError("\n".join(f"• {jobs[i].source.name} i {jobs[k].source.name} → {outs[k]}" for i, k in dup))
+        raise RequestError("Te pary zapisałyby ten sam plik wynikowy:\n"
+                           + "\n".join(f"• {jobs[i].source.name} i {jobs[k].source.name} → {outs[k]}" for i, k in dup)
+                           + "\n\nZmień nazwę wyniku jednej z nich (dwuklik na parze).")
     return [{"output": str(out), "part": str(part_path(out)), "exists": not o.analyze_only and out.exists(),
              "args": [*to_argv(o), "--events", "json"]} for o, out in zip(jobs, outs)]
 
 
 def _job_options(values: dict) -> Options:
-    paths = {k: Path(values[k]) for k in ("source", "target", "out_dir") if values.get(k)}
-    opts = Options(**{**values, **paths})
+    paths = {k: Path(values[k]).expanduser() for k in ("source", "target", "out_dir") if values.get(k)}
+    opts = Options(**{**values, **paths, "ffmpeg_dir": _expand(values.get("ffmpeg_dir"))})
     # program okienkowy nie ma sensownego katalogu bieżącego, więc domyślnie zapisuje obok pliku z obrazem
     return opts if opts.out_dir else replace(opts, out_dir=opts.target.parent / "out")
+
+
+def _expand(folder: str | None) -> str | None:
+    return str(Path(folder).expanduser()) if folder else None
 
 
 METHODS = {"hello": _hello, "tools": _tools, "probe": _probe, "read_csv": _read_csv, "plan": _plan}

@@ -6,3 +6,5 @@ build/
 .venv/
 **/__pycache__/
 .pytest_cache/
+gui/node_modules/
+gui/src-tauri/target/

@@ -1,0 +1,33 @@
+{
+  "defaults": {
+    "source": null,
+    "target": null,
+    "out_dir": null,
+    "name": null,
+    "force": false,
+    "analyze_only": false,
+    "tolerance": 0.5,
+    "src_track": 0,
+    "ref_track": null,
+    "fill_gaps": "original",
+    "reencode": false,
+    "codec": "auto",
+    "bitrate": null,
+    "keep_sub_defaults": false,
+    "lang": null,
+    "title": null,
+    "max_shift": 300.0,
+    "verify": true,
+    "overwrite": false,
+    "ffmpeg_dir": null
+  },
+  "codecs": [
+    "auto",
+    "aac",
+    "ac3",
+    "eac3",
+    "flac"
+  ],
+  "low_confidence": 0.25,
+  "review_ms": 40.0
+}
