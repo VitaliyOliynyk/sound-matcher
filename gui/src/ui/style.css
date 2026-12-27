@@ -1,0 +1,122 @@
+/* Kolory i wspólne elementy. Motyw jasny i ciemny idzie za ustawieniem systemu. */
+:root {
+  color-scheme: light;
+  --plane: #f4f5f7;             /* tło okna */
+  --surface: #ffffff;           /* panele, pola, lista */
+  --raised: #eef0f3;            /* przyciski pod kursorem */
+  --line: #e3e5e9;              /* cienkie linie podziału */
+  --border: #cdd1d8;            /* obramowanie pól i przycisków */
+  --ink: #191b1f;
+  --ink2: #5d636d;              /* tekst pomocniczy */
+  --ink3: #8a909b;              /* tekst nieaktywny, podpowiedzi */
+  --accent: #2370cd;            /* dźwięk ze źródła, wybór */
+  --accent-wash: #e6f0fc;       /* zaznaczony wiersz */
+  --button: #2370cd;            /* główny przycisk: biały tekst wymaga ciemniejszego tonu */
+  --button-hover: #1b64be;
+  --gap: #a4abb6;               /* luka wypełniona oryginałem */
+  --good: #00870f;
+  --warning: #b26a00;
+  --critical: #c92f30;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --plane: #121316;
+    --surface: #1b1d21;
+    --raised: #272a30;
+    --line: #2b2e34;
+    --border: #3e434c;
+    --ink: #eceef1;
+    --ink2: #a3a9b4;
+    --ink3: #737a86;
+    --accent: #338ced;
+    --accent-wash: #1d3047;
+    --button-hover: #257de0;
+    --gap: #666d79;
+    --good: #53c556;
+    --warning: #f0ab2e;
+    --critical: #f0686a;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { height: 100%; font: menu; }      /* czcionka i rozmiar interfejsu z systemu */
+
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font-size: max(1em, 9.5pt);
+  line-height: 1.4;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input, select, button { font: inherit; color: inherit; }
+
+/* ---------------------------------------------------------------- teksty */
+
+.title { font-size: 1.368em; font-weight: 600; }
+.section { font-weight: 600; }
+.hint { color: var(--ink2); }
+.caption { color: var(--ink2); font-size: 0.895em; }
+.value { font-size: 1.263em; font-weight: 600; }
+.error { color: var(--critical); }
+.selectable { user-select: text; -webkit-user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- powierzchnie i pola */
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+
+.control {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: 0;
+}
+.control:hover { border-color: var(--ink3); }
+.control:focus { border-color: var(--accent); }
+.control:disabled { color: var(--ink3); background-color: var(--plane); border-color: var(--border); opacity: 1; }
+.control::placeholder { color: var(--ink3); opacity: 1; }
+.control::selection { background: var(--accent); color: #fff; }
+
+select.control {
+  appearance: none;
+  padding-right: 28px;
+  text-overflow: ellipsis;
+  background-image: url("./chevron-light.svg");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+@media (prefers-color-scheme: dark) {
+  select.control { background-image: url("./chevron-dark.svg"); }
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+/* ---------------------------------------------------------------- paski przewijania */
+
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: var(--border); border: 2px solid transparent; border-radius: 6px; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--ink3); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* ---------------------------------------------------------------- okna nad oknem */
+
+dialog {
+  padding: 18px;
+  color: var(--ink);
+  background: var(--plane);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.35); }
