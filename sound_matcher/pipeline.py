@@ -13,8 +13,8 @@ import numpy as np
 from . import features as F
 from .align import Alignment, Params, Piece, align, residuals
 from .probe import AudioStream, MediaInfo, probe
-from .render import (Command, Cover, Encoder, TrackMeta, can_copy_audio, copy_command, cover_from_stream,
-                     encode_command, encoder_for)
+from .render import (Attachment, Command, Encoder, TrackMeta, attachment_from_stream, can_copy_audio, copy_command,
+                     cover_from_stream, encode_command, encoder_for)
 from .tools import Tools, decode_mono, find_tools, run, run_ffmpeg_with_progress
 
 MEDIA_EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg",
@@ -121,23 +121,27 @@ def run_job(opts: Options, confirm_overwrite: Callable[[Path], bool] | None = No
         out.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="sound-matcher-") as tmp:
-        covers = [] if opts.analyze_only else _extract_covers(tools, tgt, Path(tmp))
-        return _process(opts, tools, src, tgt, st, meta, enc, out, covers, log)
+        attachments = [] if opts.analyze_only else _extract_attachments(tools, tgt, Path(tmp))
+        return _process(opts, tools, src, tgt, st, meta, enc, out, attachments, log)
 
 
-def _extract_covers(tools: Tools, tgt: MediaInfo, tmp: Path) -> list[Cover]:
-    """Okładki (attached_pic) celu do plików, bez rekompresji, aby dołączyć je jako załączniki MKV."""
-    covers = []
+def _extract_attachments(tools: Tools, tgt: MediaInfo, tmp: Path) -> list[Attachment]:
+    """Załączniki i okładki (attached_pic) celu do plików, bez rekompresji, aby dołączyć je do wyniku."""
+    attachments = [attachment_from_stream(a, tmp / f"attachment{j}") for j, a in enumerate(tgt.attachments)]
+    if attachments:
+        dump = [arg for j, a in enumerate(attachments) for arg in (f"-dump_attachment:t:{j}", str(a.path))]
+        run([tools.ffmpeg, "-nostdin", "-v", "error", "-y", *dump, "-i", str(tgt.path),
+             "-t", "0", "-map", f"0:{tgt.main_video[0].index}", "-c", "copy", "-f", "null", "-"])
     for j, v in enumerate(v for v in tgt.video if v.attached_pic):
         cover = cover_from_stream(v, tmp / f"cover{j}")
         run([tools.ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(tgt.path), "-map", f"0:{v.index}",
              "-c", "copy", "-frames:v", "1", "-f", "image2", "-update", "1", str(cover.path)])
-        covers.append(cover)
-    return covers
+        attachments.append(cover)
+    return attachments
 
 
 def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: AudioStream, meta: TrackMeta,
-             enc: Encoder, out: Path, covers: list[Cover], log: Log) -> JobResult:
+             enc: Encoder, out: Path, attachments: list[Attachment], log: Log) -> JobResult:
     diff = abs(src.duration - tgt.duration)
     if diff <= opts.tolerance and not opts.force:
         log(f"\nDługości są równe (różnica {diff:.3f} s ≤ {opts.tolerance} s): zwykły mux bez dopasowania.")
@@ -148,10 +152,10 @@ def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: Au
         log("Tryb: " + _mode_text(copy, st, enc, opts.codec))
         if copy:
             cmd = copy_command(tools.ffmpeg, tgt, src, opts.src_track, 0.0, meta, out, trim_to_target=False,
-                               covers=covers)
+                               attachments=attachments)
         else:
             cmd = encode_command(tools.ffmpeg, tgt, src, opts.src_track, 0, [Piece("src", 0.0, tgt.duration)],
-                                 1.0, opts.fill_gaps, meta, enc, out, covers)
+                                 1.0, opts.fill_gaps, meta, enc, out, attachments)
         _check_space(out, tgt, st, enc if not copy else None)
         out = _execute(cmd, tgt.duration, out, log)
         _show_output(tools, out, tgt, log)
@@ -179,7 +183,7 @@ def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: Au
         shift = 0.0
         for attempt in range(3):
             cmd = copy_command(tools.ffmpeg, tgt, src, opts.src_track, al.segments[0].offset, meta, out,
-                               ts_shift=shift, covers=covers)
+                               ts_shift=shift, attachments=attachments)
             written = _execute(cmd, tgt.duration, out, log)
             res = verify(tools, written, al, log)
             if res is None or abs(res[0]) <= 2.0 or attempt == 2:
@@ -190,7 +194,7 @@ def _process(opts: Options, tools: Tools, src: MediaInfo, tgt: MediaInfo, st: Au
         return JobResult(written, "copy", al, res)
 
     cmd = encode_command(tools.ffmpeg, tgt, src, opts.src_track, al.ref_track, al.pieces, al.speed,
-                         opts.fill_gaps, meta, enc, out, covers)
+                         opts.fill_gaps, meta, enc, out, attachments)
     out = _execute(cmd, tgt.duration, out, log)
     _show_output(tools, out, tgt, log)
     res = verify(tools, out, al, log) if opts.verify else None

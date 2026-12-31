@@ -52,6 +52,13 @@ class VideoStream:
 
 
 @dataclass
+class AttachmentStream:
+    """Załącznik MKV, który nie jest okładką (np. czcionka do napisów)."""
+    filename: str = ""
+    mimetype: str = ""
+
+
+@dataclass
 class SubtitleStream:
     codec: str
     default: bool = False
@@ -66,7 +73,7 @@ class MediaInfo:
     video: list[VideoStream] = field(default_factory=list)
     audio: list[AudioStream] = field(default_factory=list)
     subtitles: list[SubtitleStream] = field(default_factory=list)
-    attachments: int = 0
+    attachments: list[AttachmentStream] = field(default_factory=list)
     size: int = 0
 
     @property
@@ -147,7 +154,7 @@ def probe(tools: Tools, path: Path) -> MediaInfo:
                 forced=bool(disp.get("forced")),
             ))
         elif kind == "attachment":
-            info.attachments += 1
+            info.attachments.append(AttachmentStream(tags.get("filename", ""), tags.get("mimetype", "")))
     if info.duration <= 0:
         info.duration = max(stream_durations, default=0.0)
     return info

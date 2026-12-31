@@ -35,8 +35,8 @@ git clone https://github.com/VitaliyOliynyk/sound-matcher.git
 cd sound-matcher
 ```
 
-albo z paczki `sound-matcher-0.2.0.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
-`sound-matcher-0.2.0`.
+albo z paczki `sound-matcher-0.2.1.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
+`sound-matcher-0.2.1`.
 
 W tym katalogu program działa od razu, przez launcher:
 
@@ -60,14 +60,14 @@ uv run build_dist.py
 
 Skrypt tworzy w `dist/` dwa pliki i na końcu wypisuje polecenie instalacji z kroku 3:
 
-- **`sound-matcher-0.2.0.zip`**: katalog `sound-matcher-0.2.0/` z tym, co potrzebne do uruchomienia:
+- **`sound-matcher-0.2.1.zip`**: katalog `sound-matcher-0.2.1/` z tym, co potrzebne do uruchomienia:
   kod (`sound_matcher/`), launchery `sound-matcher.bat` i `sound-matcher`, `pyproject.toml`, `uv.lock`
   i ten README. Bez testów i plików deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`, LF dla
   reszty), a skrypt dla Linuksa ma w archiwum prawo do wykonywania. Tę paczkę przekazuje się komuś,
   kto nie klonuje repozytorium.
-- **`sound_matcher-0.2.0-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
+- **`sound_matcher-0.2.1-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
 
-0.2.0 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
+0.2.1 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
 mają niezacommitowane zmiany, skrypt to zaznacza.
 
 ### 3. Polecenie `sound-matcher` w całym systemie (opcjonalnie)
@@ -75,7 +75,7 @@ mają niezacommitowane zmiany, skrypt to zaznacza.
 Z pliku wheel z kroku 2:
 
 ```
-uv tool install dist/sound_matcher-0.2.0-py3-none-any.whl
+uv tool install dist/sound_matcher-0.2.1-py3-none-any.whl
 ```
 
 albo bez budowania paczek, w katalogu z kodem (repozytorium albo rozpakowany ZIP):
@@ -217,6 +217,9 @@ zostaje zachowana; stereo nie jest sztucznie rozkładane na 5.1.
 - Z napisów zdejmowana jest flaga „domyślne” (flaga „forced” zostaje), bo napisy domyślne w innym języku
   włączałyby się same przy polskiej ścieżce.
 - Okładka zostaje załącznikiem MKV, a nie drugą ścieżką wideo.
+- Dźwięk leży w pliku tuż obok obrazu z tej samej chwili, więc odtwarzacz sieciowy (Plex, Chromecast, telewizor)
+  nie musi wczytywać filmu daleko naprzód. Wyjątek: plik z obrazem `.ts`, `.m2ts`, `.mpg` lub `.ogm`, w którym
+  napisy mają przerwę dłuższą niż 5 minut. Taki plik najlepiej najpierw przepakować do MKV.
 - Po zapisie program sprawdza, czy zachowały się HDR10 i Dolby Vision.
 - Zapis idzie do pliku `.part.mkv`, który na końcu zastępuje wynik. Jeśli stary wynik jest otwarty
   w innym programie (np. odtwarzaczu), nowy zostaje zapisany jako `.new.mkv`.
