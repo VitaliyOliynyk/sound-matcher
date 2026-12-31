@@ -311,6 +311,9 @@ zostaje zachowana; stereo nie jest sztucznie rozkładane na 5.1.
 - Z napisów zdejmowana jest flaga „domyślne” (flaga „forced” zostaje), bo napisy domyślne w innym języku
   włączałyby się same przy polskiej ścieżce.
 - Okładka zostaje załącznikiem MKV, a nie drugą ścieżką wideo.
+- Dźwięk leży w pliku tuż obok obrazu z tej samej chwili, więc odtwarzacz sieciowy (Plex, Chromecast, telewizor)
+  nie musi wczytywać filmu daleko naprzód. Wyjątek: plik z obrazem `.ts`, `.m2ts`, `.mpg` lub `.ogm`, w którym
+  napisy mają przerwę dłuższą niż 5 minut. Taki plik najlepiej najpierw przepakować do MKV.
 - Po zapisie program sprawdza, czy zachowały się HDR10 i Dolby Vision.
 - Zapis idzie do pliku `.part.mkv`, który na końcu zastępuje wynik. Jeśli stary wynik jest otwarty
   w innym programie (np. odtwarzaczu), nowy zostaje zapisany jako `.new.mkv`.

@@ -1,16 +1,17 @@
 """Testy całego przebiegu z prawdziwym ffmpeg: kontenery MKV, MP4, AVI."""
+import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
-from synth import dialog, make_cover, make_media, music, speedup, write_wav
+from synth import FONT_MIME, dialog, make_cover, make_media, make_sup, music, speedup, write_wav
 
 from sound_matcher import features as F
 from sound_matcher import render
 from sound_matcher.align import residuals
 from sound_matcher.pipeline import JobResult, Options, run_job
 from sound_matcher.probe import probe
-from sound_matcher.tools import ToolError, decode_mono, find_tools
+from sound_matcher.tools import ToolError, decode_mono, find_tools, run
 
 SR = 48000
 D = 90.0
@@ -216,6 +217,82 @@ def test_filter_graph_from_file(tmp_path, source, monkeypatch):
     res = run_job(Options(source, tgt, tmp_path / "out"), log=quiet)
     assert res.mode == "encode"
     assert sync_p95_ms(res) < 25
+
+
+# ---------------------------------------------------------------- rozłożenie ścieżek w pliku (płynne odtwarzanie)
+
+def packets(path: Path) -> list[tuple[int, float]]:
+    """(indeks strumienia, czas) wszystkich pakietów w kolejności, w jakiej leżą w pliku."""
+    lines = run([TOOLS.ffprobe, "-v", "error", "-show_entries", "packet=stream_index,pts_time", "-of", "csv=p=0",
+                 str(path)]).stdout.decode().split()
+    rows = [line.split(",")[:2] for line in lines]
+    return [(int(i), float(t)) for i, t in rows if t != "N/A"]
+
+
+def interleave_lag(out: Path) -> float:
+    """O ile sekund najdalej nowa ścieżka jest w pliku za obrazem.
+
+    Odtwarzacz sieciowy musi wczytać z wyprzedzeniem cały ten obraz, zanim zagra dźwięk; inaczej staje.
+    """
+    new = probe(TOOLS, out).audio[0].index
+    shown = lag = 0.0
+    for i, t in packets(out):
+        if i == 0:
+            shown = max(shown, t)
+        elif i == new:
+            lag = max(lag, shown - t)
+    return lag
+
+
+# przesunięcie początku źródła -> kopiowanie; cięcie w środku -> kodowanie
+MODES = [("copy", M[int(1.5 * SR): int(D * SR)]), ("encode", np.concatenate([M[: 30 * SR], M[36 * SR: int(D * SR)]]))]
+
+
+@pytest.mark.parametrize("mode, x, ext, scodec", [(*MODES[0], ".mkv", None), (*MODES[1], ".mkv", None),
+                                                  (*MODES[0], ".mp4", "mov_text")], ids=["copy", "encode", "mp4"])
+def test_sparse_subtitles_do_not_delay_new_track(tmp_path, source, mode, x, ext, scodec):
+    tgt = target(tmp_path, ext, x, acodec="libmp3lame", srt=srt(tmp_path), scodec=scodec)
+    res = run_job(Options(source, tgt, tmp_path / "out"), log=quiet)
+    assert res.mode == mode
+    info = probe(TOOLS, res.output)
+    assert info.subtitle_codecs == ["subrip"]
+    assert [t for i, t in packets(res.output) if i == info.audio[-1].index + 1] == [pytest.approx(1.0, abs=0.05)]
+    assert interleave_lag(res.output) < 2
+
+
+@pytest.mark.parametrize("mode, x", MODES, ids=["copy", "encode"])
+def test_attachments_do_not_delay_new_track(tmp_path, source, mode, x):
+    font = tmp_path / "Czcionka ąę.ttf"
+    font.write_bytes(bytes(range(256)) * 20)
+    cover = make_cover(TOOLS.ffmpeg, tmp_path / "cover.jpg")
+    tgt = target(tmp_path, ".mkv", x, acodec="libmp3lame", srt=srt(tmp_path), font=font, cover=cover)
+    res = run_job(Options(source, tgt, tmp_path / "out"), log=quiet)
+    assert res.mode == mode
+    info = probe(TOOLS, res.output)
+    assert [(a.filename, a.mimetype) for a in info.attachments] == [(font.name, FONT_MIME)]
+    assert [v.filename for v in info.video if v.attached_pic] == ["cover.jpg"]
+    dumped = tmp_path / "dumped"
+    run([TOOLS.ffmpeg, "-nostdin", "-v", "error", "-dump_attachment:t:0", str(dumped), "-i", str(res.output),
+         "-t", "0", "-map", "0:v:0", "-c", "copy", "-f", "null", "-"])
+    assert dumped.read_bytes() == font.read_bytes()
+    assert interleave_lag(res.output) < 2
+
+
+def test_transport_stream_keeps_subtitle_times(tmp_path, source):
+    """W .ts ffmpeg liczy początek pliku z używanych ścieżek: same napisy przesunęłyby się na zero."""
+    plain = target(tmp_path, ".mkv", M[int(1.5 * SR): int(D * SR)], acodec="libmp3lame")
+    times = [3.0, 5.0, 70.0]
+    sup = make_sup(tmp_path / "sub.sup", times)
+    tgt = tmp_path / "cel.ts"
+    subprocess.run([TOOLS.ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(plain), "-itsoffset", str(times[0]),
+                    "-i", str(sup), "-map", "0", "-map", "1", "-c:v", "mpeg2video", "-c:a", "ac3", "-c:s", "copy",
+                    "-mpegts_m2ts_mode", "1", "-f", "mpegts", str(tgt)], check=True, timeout=120)
+    assert probe(TOOLS, tgt).subtitle_codecs == ["hdmv_pgs_subtitle"]
+    res = run_job(Options(source, tgt, tmp_path / "out"), log=quiet)
+    subs = probe(TOOLS, res.output).audio[-1].index + 1
+    shown = [t for i, t in packets(res.output) if i == subs]
+    assert shown[::2] == [pytest.approx(t, abs=0.1) for t in times]
+    assert interleave_lag(res.output) < 2
 
 
 # ---------------------------------------------------------------- plik wynikowy zablokowany (np. otwarty w odtwarzaczu)

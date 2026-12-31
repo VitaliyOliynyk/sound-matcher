@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .align import Piece
-from .probe import AudioStream, MediaInfo
+from .probe import AttachmentStream, AudioStream, MediaInfo, VideoStream
 
 MKV_AUDIO_COPY = {"aac", "mp3", "mp2", "ac3", "eac3", "dts", "flac", "opus", "vorbis", "truehd", "alac"}
 MKV_SUBS_COPY = {"subrip", "ass", "ssa", "dvd_subtitle", "hdmv_pgs_subtitle", "dvb_subtitle", "webvtt"}
@@ -14,6 +14,12 @@ SUBS_TO_SRT = {"mov_text", "text"}
 FADE = 0.010
 INLINE_GRAPH_LIMIT = 8000
 PRESEEK = 2.0
+# Napisy są rzadkie, a ffmpeg czeka na najbardziej opóźnioną ścieżkę: czyta wtedy tylko jej plik, wstrzymuje wejście
+# z nowym dźwiękiem i po 10 s różnicy zapisuje obraz bez niego. Dlatego napisy mają osobne wejście.
+# W tych formatach ffmpeg liczy początek pliku z używanych ścieżek i osobne wejście przesunęłoby napisy;
+# zostają w głównym, a muxer dłużej czeka na dźwięk (obraz z tego czasu trzyma w pamięci).
+SHARED_SUBS_FORMATS = {"mpegts", "mpeg", "ogg"}
+SHARED_SUBS_WAIT = 300                  # s
 # oś czasu wg znaczników (cisza tam, gdzie audio zaczyna się później niż plik), od zera
 TIMELINE = "aresample=async=1:first_pts=0"
 
@@ -49,17 +55,25 @@ class Encoder:
 
 
 @dataclass
-class Cover:
-    """Okładka celu wyciągnięta do pliku; w wyniku trafia jako załącznik MKV."""
+class Attachment:
+    """Załącznik albo okładka celu wyciągnięta do pliku; w wyniku trafia jako załącznik MKV."""
     path: Path
     filename: str
     mimetype: str
 
 
-def cover_from_stream(v, path: Path) -> Cover:
+def cover_from_stream(v: VideoStream, path: Path) -> Attachment:
     mime, ext = IMAGE_MIME.get(v.codec, ("image/jpeg", "jpg"))
-    name = v.filename.replace("\\", "/").rsplit("/", 1)[-1] or f"cover.{ext}"
-    return Cover(path, name, v.mimetype or mime)
+    return Attachment(path, _file_name(v.filename) or f"cover.{ext}", v.mimetype or mime)
+
+
+def attachment_from_stream(a: AttachmentStream, path: Path) -> Attachment:
+    return Attachment(path, _file_name(a.filename) or path.name, a.mimetype or "application/octet-stream")
+
+
+def _file_name(tag: str) -> str:
+    """Sama nazwa: ffmpeg na Windows zapisuje w tagu załącznika całą ścieżkę pliku."""
+    return tag.replace("\\", "/").rsplit("/", 1)[-1]
 
 
 @dataclass
@@ -136,9 +150,17 @@ def _target_input(tgt: MediaInfo) -> list[str]:
     return ["-fflags", "+genpts", "-i", str(tgt.path)]
 
 
-def _output_args(tgt: MediaInfo, meta: TrackMeta, new_audio: str, out: Path,
-                 covers: list[Cover]) -> tuple[list[str], list[str]]:
-    """Mapowanie: główne wideo celu, nowa ścieżka jako audio #1, reszta audio, napisy, załączniki, okładki."""
+def _subs_input(tgt: MediaInfo, n: int) -> tuple[list[str], int]:
+    """Osobne wejście n z napisami celu; zwraca (argumenty, numer wejścia, z którego brać napisy)."""
+    kept = any(s.codec in MKV_SUBS_COPY | SUBS_TO_SRT for s in tgt.subtitles)
+    if not kept or tgt.format_name in SHARED_SUBS_FORMATS:
+        return [], 0
+    return _target_input(tgt), n
+
+
+def _output_args(tgt: MediaInfo, meta: TrackMeta, new_audio: str, out: Path, subs_input: int,
+                 attachments: list[Attachment]) -> tuple[list[str], list[str]]:
+    """Mapowanie: główne wideo celu, nowa ścieżka jako audio #1, reszta audio, napisy, załączniki i okładki."""
     warn: list[str] = []
     main = tgt.main_video
     args: list[str] = []
@@ -152,9 +174,9 @@ def _output_args(tgt: MediaInfo, meta: TrackMeta, new_audio: str, out: Path,
     k = 0
     for j, sub in enumerate(tgt.subtitles):
         if sub.codec in MKV_SUBS_COPY:
-            args += ["-map", f"0:s:{j}"]
+            args += ["-map", f"{subs_input}:s:{j}"]
         elif sub.codec in SUBS_TO_SRT:
-            args += ["-map", f"0:s:{j}"]
+            args += ["-map", f"{subs_input}:s:{j}"]
             codec_args += [f"-c:s:{k}", "srt"]
         else:
             warn.append(f"Napisy #{j} ({sub.codec}) pominięte – MKV ich nie obsługuje.")
@@ -162,13 +184,13 @@ def _output_args(tgt: MediaInfo, meta: TrackMeta, new_audio: str, out: Path,
         if not meta.keep_sub_defaults and sub.default:
             meta_args += [f"-disposition:s:{k}", "-default"]
         k += 1
-    if tgt.attachments:
-        args += ["-map", "0:t"]
-    # okładka (attached_pic) jako załącznik: muxer MKV zapisałby ją inaczej jako zwykłą ścieżkę wideo
-    for j, c in enumerate(covers):
-        t = tgt.attachments + j
-        args += ["-attach", str(c.path)]
-        meta_args += [f"-metadata:s:t:{t}", f"mimetype={c.mimetype}", f"-metadata:s:t:{t}", f"filename={c.filename}"]
+    if k and subs_input == 0:
+        codec_args += ["-max_interleave_delta", str(SHARED_SUBS_WAIT * 1_000_000)]
+    # Załączniki z plików, a nie przez -map: na ścieżkę bez pakietów ffmpeg czekałby do końca filmu (jak na napisy),
+    # a okładkę (attached_pic) muxer MKV zapisałby jako zwykłą ścieżkę wideo.
+    for t, a in enumerate(attachments):
+        args += ["-attach", str(a.path)]
+        meta_args += [f"-metadata:s:t:{t}", f"mimetype={a.mimetype}", f"-metadata:s:t:{t}", f"filename={a.filename}"]
     for i, v in enumerate(main):
         if v.codec == "mpeg4":              # XviD/DivX: rozpakowanie "packed B-frames", bez rekompresji
             codec_args += [f"-bsf:v:{i}", "mpeg4_unpack_bframes"]
@@ -181,7 +203,7 @@ def _output_args(tgt: MediaInfo, meta: TrackMeta, new_audio: str, out: Path,
 
 def copy_command(ffmpeg: str, tgt: MediaInfo, src: MediaInfo, src_track: int, offset: float,
                  meta: TrackMeta, out: Path, trim_to_target: bool = True, ts_shift: float = 0.0,
-                 covers: list[Cover] = ()) -> Command:
+                 attachments: list[Attachment] = ()) -> Command:
     """Mux bez ponownego kodowania; src = t + offset (offset > 0: odcinamy początek źródła).
 
     ts_shift: dodatkowa korekta znaczników czasu nowej ścieżki (np. opóźnienie kodeka po cięciu).
@@ -195,8 +217,9 @@ def copy_command(ffmpeg: str, tgt: MediaInfo, src: MediaInfo, src_track: int, of
         src_in += ["-itsoffset", f"{-offset + ts_shift:.6f}"]
     if trim_to_target:
         src_in += ["-t", f"{tgt.duration - max(0.0, -offset):.6f}"]
-    args = [ffmpeg, "-y", *_target_input(tgt), *src_in, "-i", str(src.path)]
-    out_args, warn = _output_args(tgt, meta, f"1:a:{src_track}", out, list(covers))
+    subs_args, subs_input = _subs_input(tgt, 2)
+    args = [ffmpeg, "-y", *_target_input(tgt), *src_in, "-i", str(src.path), *subs_args]
+    out_args, warn = _output_args(tgt, meta, f"1:a:{src_track}", out, subs_input, list(attachments))
     out_args[out_args.index("-c") + 2:out_args.index("-c") + 2] = ["-copypriorss:a:0", "0"]
     return Command(args + out_args, warn)
 
@@ -213,7 +236,7 @@ def _seek_input(path: Path, start: float, length: float) -> tuple[list[str], flo
 
 def encode_command(ffmpeg: str, tgt: MediaInfo, src: MediaInfo, src_track: int, ref_track: int,
                    pieces: list[Piece], speed: float, fill_gaps: str, meta: TrackMeta,
-                   enc: Encoder, out: Path, covers: list[Cover] = ()) -> Command:
+                   enc: Encoder, out: Path, attachments: list[Attachment] = ()) -> Command:
     sr, layout = enc.sample_rate, enc.layout
     fmt = f"aformat=sample_fmts=fltp:sample_rates={sr}:channel_layouts={layout}"
     inputs: list[str] = []
@@ -275,9 +298,10 @@ def encode_command(ffmpeg: str, tgt: MediaInfo, src: MediaInfo, src_track: int, 
         graph_args = ["-/filter_complex", tmp.name]
     else:
         graph_args = ["-filter_complex", graph]
-    out_args, warn = _output_args(tgt, meta, "[aout]", out, list(covers))
+    subs_args, subs_input = _subs_input(tgt, n_in)
+    out_args, warn = _output_args(tgt, meta, "[aout]", out, subs_input, list(attachments))
     i = out_args.index("-c") + 2
     out_args[i:i] = enc.args
-    cmd.args = [ffmpeg, "-y", *_target_input(tgt), *inputs, *graph_args, *out_args]
+    cmd.args = [ffmpeg, "-y", *_target_input(tgt), *inputs, *subs_args, *graph_args, *out_args]
     cmd.warnings = enc.warnings + warn
     return cmd

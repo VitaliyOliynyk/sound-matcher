@@ -112,16 +112,27 @@ def decode_mono(tools: Tools, path: Path, audio_index: int, sr: int, duration: f
     return np.frombuffer(data, dtype="<f4").astype(np.float32)
 
 
+def progress_time(line: str) -> float | None:
+    """Sekundy z wiersza `-progress`; None dla innych wierszy i gdy ffmpeg nie zna czasu.
+
+    Nieznany czas to „N/A” albo ogromna liczba ujemna (AV_NOPTS_VALUE), która czasem pojawia się pod koniec.
+    """
+    key, _, value = line.strip().partition("=")
+    if key != "out_time_us":
+        return None
+    try:
+        t = int(value) / 1e6
+    except ValueError:
+        return None
+    return t if t >= 0 else None
+
+
 def run_ffmpeg_with_progress(cmd: list[str], total_seconds: float, on_progress: OnProgress = _no_progress) -> None:
     """Uruchamia ffmpeg z -progress pipe:1 i zgłasza postęp 0..1."""
     full = [cmd[0], "-nostdin", "-hide_banner", "-v", "error", "-nostats", "-progress", "pipe:1", *cmd[1:]]
     with _streaming(full) as stdout:
         for raw in stdout:
-            line = raw.decode("ascii", "replace").strip()
-            if line.startswith("out_time_us=") and total_seconds > 0:
-                try:
-                    done = int(line.split("=", 1)[1]) / 1e6
-                except ValueError:                  # "N/A" przed pierwszym pakietem
-                    continue
+            done = progress_time(raw.decode("ascii", "replace"))
+            if done is not None and total_seconds > 0:
                 on_progress(done / total_seconds)
     on_progress(1.0)
