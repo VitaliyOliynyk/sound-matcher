@@ -13,8 +13,8 @@ wielokanałowy (5.1, 7.1).
 
 ## Szybki start: program z oknem, bez Pythona
 
-Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.0-windows-x64.zip`
-(Linux: `sound-matcher-0.3.0-linux-x64.tar.gz`). Python i uv nie są potrzebne.
+Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.1-windows-x64.zip`
+(Linux: `sound-matcher-0.3.1-linux-x64.tar.gz`). Python i uv nie są potrzebne.
 
 1. **Rozpakuj całe archiwum** do wybranego katalogu, np. na Pulpit.
 2. **Zainstaluj ffmpeg**, jeśli go nie masz. W programie Terminal albo PowerShell:
@@ -60,8 +60,8 @@ git clone https://github.com/VitaliyOliynyk/sound-matcher.git
 cd sound-matcher
 ```
 
-albo z paczki `sound-matcher-0.3.0.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
-`sound-matcher-0.3.0`.
+albo z paczki `sound-matcher-0.3.1.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
+`sound-matcher-0.3.1`.
 
 W tym katalogu program działa od razu. Okno:
 
@@ -92,7 +92,7 @@ skryptów `build_*.py`).
 uv run --extra gui --group gui-dev build_app.py
 ```
 
-Na Windows powstaje `sound-matcher-0.3.0-windows-x64.zip` z katalogiem, w którym są `sound-matcher-gui.exe` (okno),
+Na Windows powstaje `sound-matcher-0.3.1-windows-x64.zip` z katalogiem, w którym są `sound-matcher-gui.exe` (okno),
 `sound-matcher.exe` (konsola), biblioteki i `INSTRUKCJA.txt`. ffmpeg nie wchodzi do paczki.
 Paczka zawsze jest dla systemu, na którym działa skrypt. Paczkę dla Linuksa buduje też Docker, także na Windows:
 
@@ -108,13 +108,13 @@ uv run build_dist.py
 
 Skrypt tworzy w `dist/` dwa pliki i na końcu wypisuje polecenie instalacji z kroku 3:
 
-- **`sound-matcher-0.3.0.zip`**: katalog `sound-matcher-0.3.0/` z tym, co potrzebne do uruchomienia:
+- **`sound-matcher-0.3.1.zip`**: katalog `sound-matcher-0.3.1/` z tym, co potrzebne do uruchomienia:
   kod (`sound_matcher/`), launchery okna i konsoli, `pyproject.toml`, `uv.lock` i ten README. Bez testów i plików deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`, LF dla
   reszty), a skrypty dla Linuksa mają w archiwum prawo do wykonywania. Tę paczkę przekazuje się komuś,
   kto ma uv, ale nie klonuje repozytorium.
-- **`sound_matcher-0.3.0-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
+- **`sound_matcher-0.3.1-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
 
-0.3.0 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
+0.3.1 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
 mają niezacommitowane zmiany, skrypt to zaznacza.
 
 ### 3. Polecenia w całym systemie (opcjonalnie)
@@ -122,7 +122,7 @@ mają niezacommitowane zmiany, skrypt to zaznacza.
 Z pliku wheel z kroku 2:
 
 ```
-uv tool install dist/sound_matcher-0.3.0-py3-none-any.whl
+uv tool install dist/sound_matcher-0.3.1-py3-none-any.whl
 ```
 
 albo bez budowania paczek, w katalogu z kodem (repozytorium albo rozpakowany ZIP):
