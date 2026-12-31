@@ -1,6 +1,6 @@
 [package]
 name = "sound-matcher-gui"
-version = "0.3.0"
+version = "0.3.1"
 description = "Okno programu Sound Matcher"
 edition = "2024"
 publish = false
