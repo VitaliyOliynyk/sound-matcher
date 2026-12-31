@@ -1,11 +1,14 @@
 """Syntetyczne sygnały testowe: wspólna „muzyka + efekty” i różne „dialogi”."""
 from __future__ import annotations
 
+import struct
 import subprocess
 import wave
 from pathlib import Path
 
 import numpy as np
+
+FONT_MIME = "application/x-truetype-font"
 
 
 def music(duration: float, sr: int, seed: int, density: float = 3.0) -> np.ndarray:
@@ -70,10 +73,11 @@ def write_wav(path: Path, x: np.ndarray, sr: int, channels: int = 2) -> None:
 def make_media(ffmpeg: str, out: Path, wavs: list[tuple[Path, str]], duration: float,
                vcodec: str = "mpeg4", acodec: str = "aac", srt: Path | None = None,
                scodec: str | None = None, audio_delay: float = 0.0, abitrate: str = "128k",
-               cover: Path | None = None, sub_disposition: str | None = None) -> Path:
+               cover: Path | None = None, sub_disposition: str | None = None, font: Path | None = None) -> Path:
     """Plik z wideo (szara plansza) i podanymi ścieżkami audio (ścieżka, język).
 
     cover: obraz dołączony jako załącznik MKV (ffmpeg pokazuje go jako okładkę/attached_pic).
+    font: zwykły załącznik MKV (ffmpeg pokazuje go jako strumień bez pakietów).
     """
     cmd = [ffmpeg, "-nostdin", "-v", "error", "-y",
            "-f", "lavfi", "-i", f"color=c=gray:s=160x120:r=25:d={duration}"]
@@ -90,6 +94,8 @@ def make_media(ffmpeg: str, out: Path, wavs: list[tuple[Path, str]], duration: f
             cmd += ["-disposition:s:0", sub_disposition]
     if cover:
         cmd += ["-attach", str(cover), "-metadata:s:t:0", "mimetype=image/jpeg"]
+    if font:
+        cmd += ["-attach", str(font), f"-metadata:s:t:{1 if cover else 0}", f"mimetype={FONT_MIME}"]
     cmd += ["-c:v", vcodec, "-q:v", "8", "-c:a", acodec, "-b:a", abitrate]
     for i, (_, lang) in enumerate(wavs):
         cmd += [f"-metadata:s:a:{i}", f"language={lang}"]
@@ -110,4 +116,25 @@ def make_media(ffmpeg: str, out: Path, wavs: list[tuple[Path, str]], duration: f
 def make_cover(ffmpeg: str, out: Path) -> Path:
     subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64",
                     "-frames:v", "1", str(out)], check=True, timeout=60)
+    return out
+
+
+def make_sup(out: Path, times: list[float]) -> Path:
+    """Napisy PGS (Blu-ray): w każdej podanej chwili obrazek 1x1, znikający po sekundzie."""
+    def segment(t: float, kind: int, body: bytes) -> bytes:
+        return b"PG" + struct.pack(">IIBH", round(t * 90000), 0, kind, len(body)) + body
+
+    data = b""
+    window = bytes([1, 0]) + struct.pack(">HHHH", 0, 0, 1, 1)
+    for k, t in enumerate(times):
+        head = struct.pack(">HHB", 160, 120, 0x10)
+        show = head + struct.pack(">HBBBB", 2 * k, 0x80, 0, 0, 1) + struct.pack(">HBBHH", 0, 0, 0, 0, 0)
+        clear = head + struct.pack(">HBBBB", 2 * k + 1, 0, 0, 0, 0)
+        rle = bytes([1, 0, 0])
+        image = struct.pack(">HBB", 0, 0, 0xC0) + (len(rle) + 4).to_bytes(3, "big") + struct.pack(">HH", 1, 1) + rle
+        data += (segment(t, 0x16, show) + segment(t, 0x17, window)
+                 + segment(t, 0x14, bytes([0, 0, 1, 235, 128, 128, 255])) + segment(t, 0x15, image)
+                 + segment(t, 0x80, b""))
+        data += segment(t + 1, 0x16, clear) + segment(t + 1, 0x17, window) + segment(t + 1, 0x80, b"")
+    out.write_bytes(data)
     return out

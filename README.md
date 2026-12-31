@@ -13,8 +13,8 @@ i wszystko inne, co czyta ffmpeg, w tym dźwięk wielokanałowy (5.1, 7.1).
 
 ## Szybki start: program z oknem, bez Pythona
 
-Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.0-tauri-windows-x64.zip`
-(Linux: `sound-matcher-0.3.0-tauri-linux-x64.tar.gz`). Python i uv nie są potrzebne.
+Dla użytkownika, który dostał gotową paczkę `sound-matcher-0.3.1-tauri-windows-x64.zip`
+(Linux: `sound-matcher-0.3.1-tauri-linux-x64.tar.gz`). Python i uv nie są potrzebne.
 
 1. **Rozpakuj całe archiwum** do wybranego katalogu, np. na Pulpit.
 2. **Zainstaluj ffmpeg**, jeśli go nie masz. W programie Terminal albo PowerShell:
@@ -63,8 +63,8 @@ git clone https://github.com/VitaliyOliynyk/sound-matcher.git
 cd sound-matcher
 ```
 
-albo z paczki `sound-matcher-0.3.0.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
-`sound-matcher-0.3.0`.
+albo z paczki `sound-matcher-0.3.1.zip` (powstaje w kroku 2): rozpakować i wejść do katalogu
+`sound-matcher-0.3.1`.
 
 W tym katalogu konsola działa od razu:
 
@@ -88,7 +88,7 @@ skryptów `build_*.py` ani kodu okna).
 uv run --group app build_app.py
 ```
 
-Na Windows powstaje `sound-matcher-0.3.0-tauri-windows-x64.zip` z katalogiem, w którym są `sound-matcher-gui.exe` (okno),
+Na Windows powstaje `sound-matcher-0.3.1-tauri-windows-x64.zip` z katalogiem, w którym są `sound-matcher-gui.exe` (okno),
 `sound-matcher.exe` (konsola), biblioteki i `INSTRUKCJA.txt`. ffmpeg nie wchodzi do paczki.
 Okno kompiluje Docker, więc Rust, Node ani Visual Studio nie są potrzebne. Pierwsza budowa pobiera od Microsoftu
 biblioteki Windows SDK (jej uruchomienie oznacza zgodę na [ich licencję](https://go.microsoft.com/fwlink/?LinkId=2086102))
@@ -117,13 +117,13 @@ uv run build_dist.py
 
 Skrypt tworzy w `dist/` dwa pliki i na końcu wypisuje polecenie instalacji z kroku 3:
 
-- **`sound-matcher-0.3.0.zip`**: katalog `sound-matcher-0.3.0/` z tym, co potrzebne do uruchomienia:
+- **`sound-matcher-0.3.1.zip`**: katalog `sound-matcher-0.3.1/` z tym, co potrzebne do uruchomienia:
   kod konsoli (`sound_matcher/`), jej launchery, `pyproject.toml`, `uv.lock` i ten README. Bez okna, testów i plików
   deweloperskich. Końce linii są ujednolicone (CRLF dla `.bat`, LF dla reszty), a skrypty dla Linuksa mają
   w archiwum prawo do wykonywania. Tę paczkę przekazuje się komuś, kto ma uv, ale nie klonuje repozytorium.
-- **`sound_matcher-0.3.0-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
+- **`sound_matcher-0.3.1-py3-none-any.whl`**: paczka do `uv tool install` (krok 3).
 
-0.3.0 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
+0.3.1 to wersja z `pyproject.toml`. Paczki powstają z kopii roboczej: jeśli pliki, które do nich trafiają,
 mają niezacommitowane zmiany, skrypt to zaznacza.
 
 ### 3. Polecenie w całym systemie (opcjonalnie)
@@ -131,7 +131,7 @@ mają niezacommitowane zmiany, skrypt to zaznacza.
 Z pliku wheel z kroku 2:
 
 ```
-uv tool install dist/sound_matcher-0.3.0-py3-none-any.whl
+uv tool install dist/sound_matcher-0.3.1-py3-none-any.whl
 ```
 
 albo bez budowania paczek, w katalogu z kodem (repozytorium albo rozpakowany ZIP):
@@ -330,6 +330,9 @@ zostaje zachowana; stereo nie jest sztucznie rozkładane na 5.1.
 - Z napisów zdejmowana jest flaga „domyślne” (flaga „forced” zostaje), bo napisy domyślne w innym języku
   włączałyby się same przy polskiej ścieżce.
 - Okładka zostaje załącznikiem MKV, a nie drugą ścieżką wideo.
+- Dźwięk leży w pliku tuż obok obrazu z tej samej chwili, więc odtwarzacz sieciowy (Plex, Chromecast, telewizor)
+  nie musi wczytywać filmu daleko naprzód. Wyjątek: plik z obrazem `.ts`, `.m2ts`, `.mpg` lub `.ogm`, w którym
+  napisy mają przerwę dłuższą niż 5 minut. Taki plik najlepiej najpierw przepakować do MKV.
 - Po zapisie program sprawdza, czy zachowały się HDR10 i Dolby Vision.
 - Zapis idzie do pliku `.part.mkv`, który na końcu zastępuje wynik. Jeśli stary wynik jest otwarty
   w innym programie (np. odtwarzaczu), nowy zostaje zapisany jako `.new.mkv`.

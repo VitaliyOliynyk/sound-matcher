@@ -1,6 +1,6 @@
 [project]
 name = "sound-matcher"
-version = "0.3.0"
+version = "0.3.1"
 description = "Dopasowanie ścieżki dźwiękowej z jednego pliku do obrazu z drugiego (analiza widma, mux do MKV)"
 readme = "README.md"
 requires-python = ">=3.11"
